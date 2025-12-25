@@ -1,0 +1,27 @@
+# Build artifacts
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+CTestTestfile.cmake
+cmake_install.cmake
+install_manifest.txt
+
+# Ninja
+.ninja_deps
+.ninja_log
+
+# Compilation database (ignored by default)
+compile_commands.json
+
+# IDE / editor
+.vscode/
+.idea/
+
+# OS / misc
+.DS_Store
+*.swp
+*.swo
+
+# Logs
+*.log
