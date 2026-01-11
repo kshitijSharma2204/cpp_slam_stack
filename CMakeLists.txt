@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.28)
 
 project(Project1 LANGUAGES C CXX)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+
 # ---------------------------------
 # Options (driven by presets)
 # ---------------------------------
