@@ -16,8 +16,11 @@
 #include <filesystem>
 #include <cstdint>
 
-
-struct Point3D_I {
+namespace slam_stack
+{
+namespace types
+{
+  struct Point3D_I {
   float x{0};
   float y{0};
   float z{0};
@@ -37,3 +40,6 @@ struct Sequence {
   std::vector<Timestamp> times;
   std::vector<std::filesystem::path> bin_paths;
 };
+
+} // namespace types
+} // namespace slam_stack
