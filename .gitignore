@@ -25,3 +25,6 @@ compile_commands.json
 
 # Logs
 *.log
+
+# config paths for dataset
+src/config/dataset_config.json
