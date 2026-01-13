@@ -1,5 +1,5 @@
 /**
- * @file datatypes.hpp
+ * @file DataTypes.hpp
  * @author Kshitij Sharma
  * @brief Contains data structure definitions for KITTI dataset handling
  * @version 0.1

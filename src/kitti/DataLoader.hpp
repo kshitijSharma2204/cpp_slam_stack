@@ -1,12 +1,14 @@
 /**
+ * @file DataLoader.hpp
+ * @author Kshitij Sharma
+ * @brief Interface for loading KITTI odometry LiDAR data.
  *
+ * Declares the DataLoader class used to parse sequence metadata
+ * and load individual LiDAR scans from the KITTI dataset.
+ *
+ * @version 0.1
+ * @date 2026-01-12
  */
-
-// build paths for sequences
-// parsing times.txt for different scans of selected sequence
-// list and sort .bin files for the scans of selected sequence
-// validate alignment between time and scans
-// load one scan and parse into point.
 
 #pragma once
 
