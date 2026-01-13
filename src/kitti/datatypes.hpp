@@ -17,9 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace slam_stack {
-
-namespace data_types {
+namespace slam_stack::data_types {
 
 /// @struct PointXYZ_I
 /// @brief Represents a 3D point with intensity information from LiDAR.
@@ -55,6 +53,4 @@ struct SequenceMetadata {
   std::vector<Timestamp> times;         ///> List of timestamps for each scan
   std::vector<std::filesystem::path> bin_paths;  ///> Bin files paths for each scan.
 };
-
-}  // namespace data_types
-}  // namespace slam_stack
+}  // namespace slam_stack::data_types
