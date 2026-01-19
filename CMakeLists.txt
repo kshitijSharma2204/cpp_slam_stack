@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.28)
 
 project(Project1 LANGUAGES C CXX)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+
 # ---------------------------------
 # Options (driven by presets)
 # ---------------------------------
@@ -28,7 +31,7 @@ add_library(project_warnings INTERFACE)
 
 target_compile_features(project_options INTERFACE cxx_std_20)
 
-# Warnings-as-errors (Definition of Done for M1)
+# Warnings-as-errors
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|AppleClang|GNU")
   target_compile_options(project_warnings INTERFACE
     -Wall -Wextra -Wpedantic -Werror
@@ -61,10 +64,11 @@ if(_SAN_FLAGS)
 endif()
 
 # -----------------------
-# Core library (placeholder for now)
+# Core library
 # -----------------------
 add_library(core
-  src/core.cpp
+  src/kitti/DataLoader.cpp
+  src/config/ConfigReader.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -81,15 +85,35 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/google/googletest.git
   GIT_TAG        v1.14.0
 )
+
+FetchContent_Declare(
+  nlohmann_json
+  GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG        v3.11.3
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+target_link_libraries(core
+  PUBLIC
+    project_options
+    project_warnings
+    nlohmann_json::nlohmann_json
+)
+
 # Keep it lean; avoids installing gtest and avoids gmock unless you use it.
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(unit_tests
-  tests/test_smoke.cpp
+  tests/kitti_loader/unit_test_kitti_data_loader.cpp
 )
-target_link_libraries(unit_tests PRIVATE core GTest::gtest_main)
+target_include_directories(unit_tests PRIVATE 
+  ${CMAKE_SOURCE_DIR}/src/kitti
+)
+target_link_libraries(unit_tests PRIVATE 
+  core GTest::gtest_main
+)
 
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
