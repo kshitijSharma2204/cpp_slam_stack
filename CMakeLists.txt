@@ -68,6 +68,7 @@ endif()
 # -----------------------
 add_library(core
   src/kitti/DataLoader.cpp
+  src/config/ConfigReader.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -84,15 +85,35 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/google/googletest.git
   GIT_TAG        v1.14.0
 )
+
+FetchContent_Declare(
+  nlohmann_json
+  GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG        v3.11.3
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+target_link_libraries(core
+  PUBLIC
+    project_options
+    project_warnings
+    nlohmann_json::nlohmann_json
+)
+
 # Keep it lean; avoids installing gtest and avoids gmock unless you use it.
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(unit_tests
-  tests/kitti_loader/unit_test_kitti_loader.cpp
+  tests/kitti_loader/unit_test_kitti_data_loader.cpp
 )
-target_link_libraries(unit_tests PRIVATE core GTest::gtest_main)
+target_include_directories(unit_tests PRIVATE 
+  ${CMAKE_SOURCE_DIR}/src/kitti
+)
+target_link_libraries(unit_tests PRIVATE 
+  core GTest::gtest_main
+)
 
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
