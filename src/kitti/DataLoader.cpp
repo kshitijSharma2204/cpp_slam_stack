@@ -6,8 +6,8 @@
 
 namespace slam_stack::data_loader {
 
-DataLoader::DataLoader(const DatasetPaths& paths, std::string seq)
-    : paths_{paths}, seq_id_{std::move(seq)} {}
+DataLoader::DataLoader(std::string seq, const DatasetPaths& paths)
+    : seq_id_{std::move(seq)}, paths_{paths} {}
 
 bool DataLoader::parseTimes(const std::filesystem::path& times_file_path,
                             std::vector<data_types::Timestamp>& out_times) const {

@@ -34,7 +34,7 @@ class DataLoader {
   /// @param paths Dataset root paths (configuration input)
   /// @param seq Sequence identifier (e.g. "00")
   /// @note Constructor does not perform I/O. Call loadSequenceMetadata() explicitly.
-  explicit DataLoader(const DatasetPaths& paths, std::string seq);
+  explicit DataLoader(std::string seq, const DatasetPaths& paths);
 
   DataLoader(const DataLoader& loader) = delete;
   DataLoader& operator=(const DataLoader& loader) = delete;
