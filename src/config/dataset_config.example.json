@@ -1,0 +1,7 @@
+{
+    "kitti": {
+        "calib_root": "kitti/data_odometry_calib/dataset",
+        "velodyne_root": "kitti/data_odometry_velodyne/dataset",
+        "poses_root": "kitti/data_odometry_poses/dataset"
+    }
+}
