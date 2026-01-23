@@ -32,8 +32,8 @@ struct DatasetPaths {
 class DataLoader {
  public:
   /// @brief Construct a loader for a specific KITTI sequence.
-  /// @param paths Dataset root paths (configuration input)
   /// @param seq Sequence identifier (e.g. "00")
+  /// @param paths Dataset root paths (configuration input)
   /// @note Constructor does not perform I/O. Call loadSequenceMetadata() explicitly.
   explicit DataLoader(std::string seq, const DatasetPaths& paths);
 
