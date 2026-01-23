@@ -69,10 +69,6 @@ class DataLoader {
   std::optional<data_types::LidarScan> loadLidarScan(uint32_t index) const;
 
  private:
-  std::string seq_id_;  ///< Sequence identifier (e.g. "00")
-  DatasetPaths paths_;  ///< Dataset root paths (configuration)
-  std::optional<data_types::SequenceMetadata> seq_metadata_;  ///< Parsed sequence metadata
-
   /// @brief helper method to parse times (in seconds) from the times.txt
   /// @param times_file_path file path for the times.txt file that contains the timestamps for
   /// various frames
@@ -81,5 +77,9 @@ class DataLoader {
   /// otherwise
   bool parseTimes(const std::filesystem::path& times_file_path,
                   std::vector<data_types::Timestamp>& out_times) const;
+
+  std::string seq_id_;  ///< Sequence identifier (e.g. "00")
+  DatasetPaths paths_;  ///< Dataset root paths (configuration)
+  std::optional<data_types::SequenceMetadata> seq_metadata_;  ///< Parsed sequence metadata
 };
 }  // namespace slam_stack::data_loader
