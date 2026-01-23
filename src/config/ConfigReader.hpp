@@ -1,3 +1,14 @@
+/**
+ * @file ConfigReader.hpp
+ * @author Kshitij Sharma
+ * @brief Contains the method for reading the dataset paths from the config file
+ * @version 0.1
+ * @date 2026-01-23
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <filesystem>
