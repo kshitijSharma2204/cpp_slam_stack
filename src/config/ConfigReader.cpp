@@ -8,14 +8,18 @@ namespace slam_stack::config {
 
 static std::filesystem::path resolvePath(const std::filesystem::path& p,
                                          const std::filesystem::path& base_dir) {
-  if (p.is_absolute()) return p;
+  if (p.is_absolute()) {
+    return p;
+  }
   return base_dir / p;
 }
 
 std::optional<slam_stack::data_loader::DatasetPaths> readDatasetPaths(
     const std::filesystem::path& json_path, const std::filesystem::path& base_dir) {
   std::ifstream in(json_path);
-  if (!in.is_open()) return std::nullopt;
+  if (!in.is_open()) {
+    return std::nullopt;
+  }
 
   nlohmann::json j;
   try {
@@ -25,11 +29,14 @@ std::optional<slam_stack::data_loader::DatasetPaths> readDatasetPaths(
   }
 
   try {
-    if (!j.contains("kitti")) return std::nullopt;
+    if (!j.contains("kitti")) {
+      return std::nullopt;
+    }
     const auto& k = j.at("kitti");
 
-    if (!k.contains("calib_root") || !k.contains("velodyne_root") || !k.contains("poses_root"))
+    if (!k.contains("calib_root") || !k.contains("velodyne_root") || !k.contains("poses_root")) {
       return std::nullopt;
+    }
 
     slam_stack::data_loader::DatasetPaths paths;
     paths.calib_root = resolvePath(k.at("calib_root").get<std::string>(), base_dir);
