@@ -1,8 +1,12 @@
 #include "replay/ReplayClock.hpp"
 
+#include <chrono>
 #include <stdexcept>
 
 namespace slam_stack::replay {
+
+using ns = std::chrono::nanoseconds;
+using steady = std::chrono::steady_clock;
 
 ReplayClock::ReplayClock(double speed) : speed_{speed} {
   if (speed <= 0.0) {
@@ -10,12 +14,12 @@ ReplayClock::ReplayClock(double speed) : speed_{speed} {
   }
 }
 
-void ReplayClock::start(std::chrono::nanoseconds replay_start) {
+void ReplayClock::start(ns replay_start) {
   started_ = true;
   paused_ = false;
 
   replay_start_ = replay_start;
-  wall_start_ = std::chrono::steady_clock::now();
+  wall_start_ = steady::now();
   replay_pause_ = replay_start;
 }
 
@@ -32,7 +36,7 @@ void ReplayClock::resume() {
     return;
   }
   replay_start_ = replay_pause_;
-  wall_start_ = std::chrono::steady_clock::now();
+  wall_start_ = steady::now();
   paused_ = false;
 }
 
@@ -52,23 +56,23 @@ void ReplayClock::set_speed(double speed) {
   speed_ = speed;
 }
 
-std::chrono::nanoseconds ReplayClock::now() const {
-  if (!started_) return std::chrono::nanoseconds{0};
+ns ReplayClock::now() const {
+  if (!started_) return ns{0};
   if (paused_) return replay_pause_;
 
-  const auto wall_elapsed = std::chrono::steady_clock::now() - wall_start_;
-  const auto wall_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(wall_elapsed);
+  const auto wall_elapsed = steady::now() - wall_start_;
+  const auto wall_ns = std::chrono::duration_cast<ns>(wall_elapsed);
 
   const long double scaled =
       static_cast<long double>(wall_ns.count()) * static_cast<long double>(speed_);
   const auto scaled_ns = static_cast<std::int64_t>(scaled);
 
-  return replay_start_ + std::chrono::nanoseconds{scaled_ns};
+  return replay_start_ + ns{scaled_ns};
 }
 
 void ReplayClock::rebase_to_current_now_() {
-  const std::chrono::nanoseconds current = now();
+  const ns current = now();
   replay_start_ = current;
-  wall_start_ = std::chrono::steady_clock::now();
+  wall_start_ = steady::now();
 }
 }  // namespace slam_stack::replay
