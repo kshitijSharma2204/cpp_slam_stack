@@ -69,6 +69,7 @@ endif()
 add_library(core
   src/kitti/DataLoader.cpp
   src/config/ConfigReader.cpp
+  src/replay/ReplayClock.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -92,9 +93,10 @@ target_link_libraries(core
 
 add_executable(unit_tests
   tests/kitti_loader/unit_test_kitti_data_loader.cpp
+  tests/replay/unit_test_replay_clock.cpp
 )
 target_include_directories(unit_tests PRIVATE 
-  ${CMAKE_SOURCE_DIR}/src/kitti
+  ${CMAKE_SOURCE_DIR}/src/
 )
 target_link_libraries(unit_tests 
   PRIVATE 
