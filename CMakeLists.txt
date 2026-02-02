@@ -70,6 +70,7 @@ add_library(core
   src/kitti/DataLoader.cpp
   src/config/ConfigReader.cpp
   src/replay/ReplayClock.cpp
+  src/replay/ReplayScheduler.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -95,6 +96,10 @@ add_executable(unit_tests
   tests/kitti_loader/unit_test_kitti_data_loader.cpp
   tests/replay/unit_test_replay_clock.cpp
 )
+add_executable(integration_tests
+  tests/replay/integration_test_replay_scheduler.cpp
+)
+
 target_include_directories(unit_tests PRIVATE 
   ${CMAKE_SOURCE_DIR}/src/
 )
@@ -104,5 +109,15 @@ target_link_libraries(unit_tests
   GTest::gtest_main
 )
 
+target_include_directories(integration_tests PRIVATE 
+  ${CMAKE_SOURCE_DIR}/src/
+)
+target_link_libraries(integration_tests 
+  PRIVATE 
+  core 
+  GTest::gtest_main
+)
+
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
+gtest_discover_tests(integration_tests)
