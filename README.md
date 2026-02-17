@@ -2,7 +2,23 @@
 
 Goal
 ----
-Build a production-structured C++ stack with deterministic KITTI replay, a bounded multithread pipeline, LiDAR preprocessing and odometry, and later IMU fusion/ESKF (optional SLAM).
+- Build a production-structured C++ stack with:
+- Deterministic KITTI replay
+- Bounded multithread pipeline (next)
+- LiDAR preprocessing and odometry
+- Later: IMU fusion / ESKF (optional SLAM)
+
+Current Status
+-----------
+### Completed
+- KITTI data loader (timestamps + velodyne scans)
+- JSON-based dataset configuration
+- ReplayClock (speed control, pause/resume)
+- ReplayScheduler (deterministic ordering, stop support)
+- Unit + integration tests (GoogleTest)
+
+### Next
+- M4: Multithreaded pipeline + bounded queue + backpressure
 
 Constraints
 -----------
@@ -10,6 +26,7 @@ Constraints
 - No unbounded queues
 - Explicit backpressure / drop policy
 - Instrumentation is mandatory
+- Warnings treated as errors
 
 Environment
 -----------
@@ -21,41 +38,46 @@ Environment
 Build & Test (CMake Presets)
 ----------------------------
 
-Debug
------
+### Debug
+```bash
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
+```
 
-AddressSanitizer (ASan)
-----------------------
+### AddressSanitizer (ASan)
+```bash
 cmake --preset asan
 cmake --build --preset asan
 ctest --preset asan
+```
 
-UndefinedBehaviorSanitizer (UBSan)
----------------------------------
+### UndefinedBehaviorSanitizer (UBSan)
+```bash
 cmake --preset ubsan
 cmake --build --preset ubsan
 ctest --preset ubsan
+```
 
-ThreadSanitizer (TSan)
----------------------
-Note: meaningful once multithreading stages are introduced.
-
+### ThreadSanitizer (TSan)
+Note: (Used starting M4 when threads are introduced)
+```bash
 cmake --preset tsan
 cmake --build --preset tsan
 ctest --preset tsan
+```
 
 Project Structure (Early)
 -------------------------
-- src/     Core library code
-- tests/   Unit tests (GoogleTest)
-- apps/    Executables (added in later milestones)
-- cmake/   Reusable CMake modules (if needed)
+- src/        Core library (loader, replay)
+- tests/      Unit + integration tests
+- apps/       Executables (future)
+- cmake/      CMake helpers (if needed)
+- thirdparty/ Submodules (googletest, nlohmann_json)
 
 Notes
 -----
-- Compiler warnings are treated as errors.
-- Sanitizers are enabled via presets and CMake options.
-- Deterministic behavior and bounded memory are first-class goals.
+- Replay is deterministic and time-driven via ReplayClock.
+- ReplayScheduler enforces ordered emission with stop support.
+- Integration tests use real KITTI data via dataset_config.json.
+- M4 introduces bounded queues and multithreading.
