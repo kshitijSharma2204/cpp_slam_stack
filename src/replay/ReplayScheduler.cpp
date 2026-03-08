@@ -8,14 +8,15 @@
 namespace slam_stack::replay {
 
 ReplayScheduler::ReplayScheduler(const std::vector<ns>& timestamps, ReplayClock& clock,
-                                 LoadFn load_fn, EmitFn emit_fn, WaitFn wait_fn)
+                                 LoadFn load_fn, EmitFn emit_fn, WaitFn wait_fn,
+                                 ShouldStopFn should_stop_fn)
     : timestamps_{timestamps},
       clock_{clock},
       load_fn_{std::move(load_fn)},
       emit_fn_{std::move(emit_fn)},
       wait_fn_{std::move(wait_fn)},
-      wait_time_{std::chrono::microseconds{200}},
-      stop_requested_{false} {
+      should_stop_fn_{std::move(should_stop_fn)},
+      wait_time_{std::chrono::microseconds{200}} {
   if (timestamps_.empty()) {
     throw std::invalid_argument("[ReplayScheduler] timestamps must not be empty");
   }
@@ -51,13 +52,13 @@ void ReplayScheduler::run(std::size_t start_index, std::size_t end_index) {
   clock_.start(ns{0});
 
   for (std::size_t i = start_index; i < end_index; ++i) {
-    if (stop_requested_) {
+    if (should_stop_fn_ && should_stop_fn_()) {
       break;
     }
 
     const ns target = target_time_rel_(i);
 
-    while (!stop_requested_ && clock_.now() < target) {
+    while (!(should_stop_fn_ && should_stop_fn_()) && clock_.now() < target) {
       const ns now = clock_.now();
       const ns remaining = target - now;
 
@@ -69,7 +70,7 @@ void ReplayScheduler::run(std::size_t start_index, std::size_t end_index) {
       }
     }
 
-    if (stop_requested_) {
+    if (should_stop_fn_ && should_stop_fn_()) {
       break;
     }
     if (!load_fn_(i)) {
@@ -79,10 +80,6 @@ void ReplayScheduler::run(std::size_t start_index, std::size_t end_index) {
     emit_fn_(i, timestamps_[i]);
   }
 }
-
-void ReplayScheduler::request_stop() noexcept { stop_requested_ = true; }
-
-bool ReplayScheduler::stop_requested() const noexcept { return stop_requested_; }
 
 void ReplayScheduler::set_wait_time(ns q) noexcept { wait_time_ = q; }
 
