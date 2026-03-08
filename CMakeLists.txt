@@ -71,6 +71,7 @@ add_library(core
   src/config/ConfigReader.cpp
   src/replay/ReplayClock.cpp
   src/replay/ReplayScheduler.cpp
+  src/pipeline/PipelineRunner.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
