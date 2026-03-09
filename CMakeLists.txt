@@ -71,6 +71,7 @@ add_library(core
   src/config/ConfigReader.cpp
   src/replay/ReplayClock.cpp
   src/replay/ReplayScheduler.cpp
+  src/pipeline/PipelineRunner.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -94,9 +95,11 @@ target_link_libraries(core
 
 add_executable(unit_tests
   tests/kitti_loader/unit_test_kitti_data_loader.cpp
+  tests/pipeline/unit_test_bounded_queue.cpp
   tests/replay/unit_test_replay_clock.cpp
 )
 add_executable(integration_tests
+  tests/pipeline/integration_test_pipeline_runner.cpp
   tests/replay/integration_test_replay_scheduler.cpp
 )
 
