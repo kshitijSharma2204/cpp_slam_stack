@@ -2,11 +2,11 @@
 
 Goal
 ----
-- Build a production-structured C++ stack with:
-- Deterministic KITTI replay
-- Bounded multithread pipeline (next)
+Build a production-structured C++ stack for:
+- deterministic KITTI replay
+- a bounded multithreaded pipeline
 - LiDAR preprocessing and odometry
-- Later: IMU fusion / ESKF (optional SLAM)
+- later: IMU fusion / ESKF (optional SLAM)
 
 Current Status
 -----------
@@ -14,17 +14,19 @@ Current Status
 - KITTI data loader (timestamps + velodyne scans)
 - JSON-based dataset configuration
 - ReplayClock (speed control, pause/resume)
-- ReplayScheduler (deterministic ordering, stop support)
+- ReplayScheduler (deterministic ordering, external stop callback)
+- Bounded multithreaded pipeline (`PipelineRunner` + bounded queue)
+- Pipeline instrumentation (load / queue wait / process timing, processed count, stop reason)
 - Unit + integration tests (GoogleTest)
+- ASan + UBSan validation
 
 ### Next
-- M4: Multithreaded pipeline + bounded queue + backpressure
+- M4b: Pipeline architecture refactor (explicit producer / consumer split)
 
 Constraints
 -----------
 - No ROS
 - No unbounded queues
-- Explicit backpressure / drop policy
 - Instrumentation is mandatory
 - Warnings treated as errors
 
@@ -46,10 +48,11 @@ ctest --preset debug
 ```
 
 ### AddressSanitizer (ASan)
+Leak detection is disabled in this environment because LeakSanitizer conflicts with sandboxed test discovery.
 ```bash
 cmake --preset asan
 cmake --build --preset asan
-ctest --preset asan
+ASAN_OPTIONS=detect_leaks=0 ctest --preset asan
 ```
 
 ### UndefinedBehaviorSanitizer (UBSan)
@@ -60,17 +63,17 @@ ctest --preset ubsan
 ```
 
 ### ThreadSanitizer (TSan)
-Note: (Used starting M4 when threads are introduced)
+Available for concurrency debugging; not part of the current M4 validation pass.
 ```bash
 cmake --preset tsan
 cmake --build --preset tsan
 ctest --preset tsan
 ```
 
-Project Structure (Early)
--------------------------
-- src/        Core library (loader, replay)
-- tests/      Unit + integration tests
+Project Structure
+-----------------
+- src/        Core library (loader, replay, pipeline)
+- tests/      Unit + integration tests (loader, replay, pipeline)
 - apps/       Executables (future)
 - cmake/      CMake helpers (if needed)
 - thirdparty/ Submodules (googletest, nlohmann_json)
@@ -78,6 +81,6 @@ Project Structure (Early)
 Notes
 -----
 - Replay is deterministic and time-driven via ReplayClock.
-- ReplayScheduler enforces ordered emission with stop support.
+- ReplayScheduler enforces ordered emission with external stop control.
 - Integration tests use real KITTI data via dataset_config.json.
-- M4 introduces bounded queues and multithreading.
+- PipelineRunner provides bounded producer/consumer execution and metrics reporting.
