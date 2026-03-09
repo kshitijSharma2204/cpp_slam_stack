@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <memory>
@@ -156,10 +157,10 @@ TEST_F(ReplaySchedulerIntegrationTest, StopsWhenStopRequested) {
   std::vector<std::chrono::nanoseconds> emitted_ts;
   emitted_indices.reserve(end_index - start_index);
   emitted_ts.reserve(end_index - start_index);
+  std::atomic_bool external_stop{false};
 
   std::optional<slam_stack::data_types::LidarScan> last_scan;
   slam_stack::replay::ReplayClock clock(speed);
-  slam_stack::replay::ReplayScheduler* sched_ptr = nullptr;
 
   auto load_fn = [&](std::size_t idx) -> bool {
     last_scan = loader_->loadLidarScan(static_cast<uint32_t>(idx));
@@ -174,14 +175,14 @@ TEST_F(ReplaySchedulerIntegrationTest, StopsWhenStopRequested) {
         << "Loaded scan index does not match emitted index";
 
     if (++emit_count == kStopAfterEmits) {
-      sched_ptr->request_stop();
+      external_stop.store(true, std::memory_order_relaxed);
     }
   };
 
   auto wait_fn = [](std::chrono::nanoseconds d) { std::this_thread::sleep_for(d); };
+  auto should_stop_fn = [&]() { return external_stop.load(std::memory_order_relaxed); };
 
-  slam_stack::replay::ReplayScheduler sched(ts_, clock, load_fn, emit_fn, wait_fn);
-  sched_ptr = &sched;
+  slam_stack::replay::ReplayScheduler sched(ts_, clock, load_fn, emit_fn, wait_fn, should_stop_fn);
   sched.run(start_index, end_index);
 
   ASSERT_EQ(emitted_indices.size(), kStopAfterEmits);
@@ -237,4 +238,43 @@ TEST_F(ReplaySchedulerIntegrationTest, HigherReplaySpeedReducesWallTime) {
 
   EXPECT_LT(fast_duration, slow_duration)
       << "Expected faster replay speed to complete in less wall time";
+}
+
+TEST(ReplaySchedulerStopIntegrationTest, StopsViaExternalShouldStopCallbackDuringWait) {
+  using ns = std::chrono::nanoseconds;
+
+  const std::vector<ns> timestamps = {
+      ns{0},
+      std::chrono::milliseconds{50},
+      std::chrono::milliseconds{100},
+  };
+
+  slam_stack::replay::ReplayClock clock(1.0);
+
+  std::size_t load_calls = 0;
+  std::size_t emit_calls = 0;
+  std::size_t wait_calls = 0;
+  std::atomic_bool external_stop{false};
+
+  auto load_fn = [&](std::size_t) -> bool {
+    ++load_calls;
+    return true;
+  };
+
+  auto emit_fn = [&](std::size_t, ns) { ++emit_calls; };
+
+  auto wait_fn = [&](ns) {
+    ++wait_calls;
+    external_stop.store(true, std::memory_order_relaxed);
+  };
+
+  auto should_stop_fn = [&]() { return external_stop.load(std::memory_order_relaxed); };
+
+  slam_stack::replay::ReplayScheduler sched(timestamps, clock, load_fn, emit_fn, wait_fn,
+                                            should_stop_fn);
+  sched.run(0, 0);
+
+  EXPECT_EQ(load_calls, 1u);
+  EXPECT_EQ(emit_calls, 1u);
+  EXPECT_GE(wait_calls, 1u);
 }

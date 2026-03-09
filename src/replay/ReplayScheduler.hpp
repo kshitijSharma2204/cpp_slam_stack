@@ -24,6 +24,9 @@ class ReplayScheduler {
   /// @brief wait strategy
   using WaitFn = std::function<void(ns duration)>;
 
+  /// @brief should stop
+  using ShouldStopFn = std::function<bool()>;
+
   /// @brief
   /// @param timestamps dataset timestamps for each index
   /// @param clock replay clock used to query current replay time
@@ -31,7 +34,7 @@ class ReplayScheduler {
   /// @param emit_fn callback invoked after successful load when item i is due.
   /// @param wait_fn callback used to wait for remaining time until next target.
   ReplayScheduler(const std::vector<ns>& timestamps, ReplayClock& clock, LoadFn load_fn,
-                  EmitFn emit_fn, WaitFn wait_fn);
+                  EmitFn emit_fn, WaitFn wait_fn, ShouldStopFn should_stop_fn = {});
 
   ReplayScheduler(const ReplayScheduler&) = delete;
   ReplayScheduler& operator=(const ReplayScheduler&) = delete;
@@ -45,11 +48,6 @@ class ReplayScheduler {
   /// @param end_index
   void run(std::size_t start_index = 0, std::size_t end_index = 0);
 
-  /// @brief Request stop
-  void request_stop() noexcept;
-
-  bool stop_requested() const noexcept;
-
   /// @ brief Configure the maximum sleep time
   void set_wait_time(ns q) noexcept;
 
@@ -61,8 +59,8 @@ class ReplayScheduler {
   LoadFn load_fn_;
   EmitFn emit_fn_;
   WaitFn wait_fn_;
+  ShouldStopFn should_stop_fn_;
 
   ns wait_time_;
-  bool stop_requested_;
 };
 }  // namespace slam_stack::replay
