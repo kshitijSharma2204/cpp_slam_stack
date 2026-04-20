@@ -22,7 +22,7 @@ class PipelineRunner {
   /// @param clock Replay clock used for timestamp-aligned playback.
   /// @param param Pipeline configuration (queue capacity and index bounds).
   explicit PipelineRunner(slam_stack::data_loader::DataLoader& loader,
-                          slam_stack::replay::ReplayClock& clock, Params param);
+                          slam_stack::replay::ReplayClock& clock, PipelineParams param);
 
   PipelineRunner(const PipelineRunner&) = delete;
   PipelineRunner& operator=(const PipelineRunner&) = delete;

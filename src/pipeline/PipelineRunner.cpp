@@ -2,7 +2,7 @@
 
 namespace slam_stack::pipeline {
 PipelineRunner::PipelineRunner(slam_stack::data_loader::DataLoader& loader,
-                               slam_stack::replay::ReplayClock& clock, Params param)
+                               slam_stack::replay::ReplayClock& clock, PipelineParams param)
     : q_{param.capacity},
       stop_{false},
       started_{false},

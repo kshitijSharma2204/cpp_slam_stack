@@ -10,7 +10,7 @@ namespace slam_stack::pipeline {
 
 Producer::Producer(data_loader::DataLoader& loader, replay::ReplayClock& clock,
                    BoundedQueue<data_types::LidarScan>& queue, std::atomic_bool& stop,
-                   std::mutex& stats_mutex, PipelineStats& stats, Params params)
+                   std::mutex& stats_mutex, PipelineStats& stats, PipelineParams params)
     : loader_{loader},
       clock_{clock},
       queue_{queue},

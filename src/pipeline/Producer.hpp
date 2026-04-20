@@ -15,7 +15,7 @@ class Producer {
  public:
   Producer(data_loader::DataLoader& loader, replay::ReplayClock& clock,
            BoundedQueue<data_types::LidarScan>& queue, std::atomic_bool& stop,
-           std::mutex& stats_mutex, PipelineStats& stats, Params params);
+           std::mutex& stats_mutex, PipelineStats& stats, PipelineParams params);
 
   Producer(const Producer&) = delete;
   Producer& operator=(const Producer&) = delete;
@@ -37,7 +37,7 @@ class Producer {
   std::atomic_bool& stop_;
   std::mutex& stats_mutex_;
   PipelineStats& stats_;
-  Params params_;
+  PipelineParams params_;
 };
 
 }  // namespace slam_stack::pipeline
