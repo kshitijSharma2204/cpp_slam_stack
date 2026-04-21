@@ -1,3 +1,14 @@
+/**
+ * @file Consumer.hpp
+ * @author Kshitij Sharma
+ * @brief Consumer worker that pops LiDAR scans from the bounded queue and processes them.
+ * @version 0.1
+ * @date 2026-04-21
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <mutex>

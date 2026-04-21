@@ -1,3 +1,14 @@
+/**
+ * @file Producer.hpp
+ * @author Kshitij Sharma
+ * @brief Producer worker that loads LiDAR scans from disk and pushes them into the bounded queue.
+ * @version 0.1
+ * @date 2026-04-21
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <atomic>
