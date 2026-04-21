@@ -38,6 +38,7 @@ struct PreprocessorParams {
         enable_reject_invalid_filter{reject_invalid},
         enable_reject_out_of_range_filter{reject_out_of_range},
         enable_downsampling_filter{enable_downsampling} {}
+
   float min_range{0.0f};
   float max_range{0.0f};
   float voxel_size{0.0f};
