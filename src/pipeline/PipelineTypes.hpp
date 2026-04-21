@@ -1,3 +1,14 @@
+/**
+ * @file PipelineTypes.hpp
+ * @author Kshitij Sharma
+ * @brief Shared types for pipeline instrumentation, configuration, and stop-reason reporting.
+ * @version 0.1
+ * @date 2026-04-21
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <chrono>
