@@ -42,10 +42,13 @@ class PipelineRunner {
 
   /// @brief Launch producer and consumer worker threads.
   void start();
+
   /// @brief Request cooperative shutdown of running workers.
   void request_stop();
+
   /// @brief Block until worker threads have finished execution.
   void join();
+
   /// @brief Return a thread-safe snapshot of current pipeline metrics.
   PipelineStats stats() const;
 
