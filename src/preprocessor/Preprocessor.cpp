@@ -11,8 +11,7 @@ namespace slam_stack::preprocessor {
 
 Preprocessor::Preprocessor(const PreprocessorParams& params) : params_{params} {}
 
-slam_stack::data_types::LidarScan Preprocessor::preprocess(
-    slam_stack::data_types::LidarScan scan) noexcept {
+data_types::LidarScan Preprocessor::preprocess(data_types::LidarScan scan) noexcept {
   stats_ = PreprocessingStats{};
   stats_.points_in = scan.points.size();
 
@@ -31,17 +30,17 @@ slam_stack::data_types::LidarScan Preprocessor::preprocess(
 
 PreprocessingStats Preprocessor::stats() const { return stats_; }
 
-void Preprocessor::rejectInvalid(slam_stack::data_types::LidarScan& scan) {
+void Preprocessor::rejectInvalid(data_types::LidarScan& scan) {
   const std::size_t before = scan.points.size();
 
-  std::erase_if(scan.points, [](const slam_stack::data_types::PointXYZ_I& p) {
+  std::erase_if(scan.points, [](const data_types::PointXYZ_I& p) {
     return !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z);
   });
 
   stats_.invalids_rejected = before - scan.points.size();
 }
 
-void Preprocessor::filterRange(slam_stack::data_types::LidarScan& scan) {
+void Preprocessor::filterRange(data_types::LidarScan& scan) {
   const std::size_t before = scan.points.size();
 
   float min_range = params_.min_range;
@@ -51,8 +50,8 @@ void Preprocessor::filterRange(slam_stack::data_types::LidarScan& scan) {
     return;
   }
 
-  std::erase_if(scan.points, [min_sq = min_range * min_range, max_sq = max_range * max_range](
-                                 const slam_stack::data_types::PointXYZ_I& p) {
+  std::erase_if(scan.points, [min_sq = min_range * min_range,
+                              max_sq = max_range * max_range](const data_types::PointXYZ_I& p) {
     const float dist_sq = p.x * p.x + p.y * p.y + p.z * p.z;
     return dist_sq < min_sq || dist_sq > max_sq;
   });
@@ -60,7 +59,7 @@ void Preprocessor::filterRange(slam_stack::data_types::LidarScan& scan) {
   stats_.out_of_range_rejected = before - scan.points.size();
 }
 
-void Preprocessor::voxelDownsample(slam_stack::data_types::LidarScan& scan) {
+void Preprocessor::voxelDownsample(data_types::LidarScan& scan) {
   if (params_.voxel_size <= 0.0f) {
     return;
   }
@@ -68,7 +67,7 @@ void Preprocessor::voxelDownsample(slam_stack::data_types::LidarScan& scan) {
   const float inv = 1.0f / params_.voxel_size;
   constexpr uint64_t mask = 0x1FFFFF;
 
-  auto voxelKey = [&](const slam_stack::data_types::PointXYZ_I& p) -> uint64_t {
+  auto voxelKey = [&](const data_types::PointXYZ_I& p) -> uint64_t {
     const int i = static_cast<int>(std::floor(p.x * inv));
     const int j = static_cast<int>(std::floor(p.y * inv));
     const int k = static_cast<int>(std::floor(p.z * inv));
@@ -76,16 +75,16 @@ void Preprocessor::voxelDownsample(slam_stack::data_types::LidarScan& scan) {
            ((static_cast<uint64_t>(k) & mask));
   };
 
-  std::unordered_map<uint64_t, std::vector<slam_stack::data_types::PointXYZ_I>> voxels;
+  std::unordered_map<uint64_t, std::vector<data_types::PointXYZ_I>> voxels;
   for (const auto& p : scan.points) {
     voxels[voxelKey(p)].push_back(p);
   }
 
-  std::vector<slam_stack::data_types::PointXYZ_I> downsampled;
+  std::vector<data_types::PointXYZ_I> downsampled;
   downsampled.reserve(voxels.size());
 
   for (const auto& [key, pts] : voxels) {
-    slam_stack::data_types::PointXYZ_I centroid{};
+    data_types::PointXYZ_I centroid{};
     for (const auto& p : pts) {
       centroid.x += p.x;
       centroid.y += p.y;
