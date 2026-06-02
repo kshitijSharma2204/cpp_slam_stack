@@ -22,7 +22,7 @@ class Preprocessor {
  public:
   /// @brief Construct a Preprocessor with fixed configuration.
   /// @param params Filter thresholds and enable flags. Immutable after construction.
-  explicit Preprocessor(const PreprocessorParams& params) : params_{params} {}
+  explicit Preprocessor(const PreprocessorParams& params);
 
   Preprocessor(const Preprocessor& params) = delete;
   Preprocessor& operator=(const Preprocessor&) = delete;

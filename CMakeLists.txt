@@ -69,6 +69,7 @@ endif()
 add_library(core
   src/kitti/DataLoader.cpp
   src/config/ConfigReader.cpp
+  src/preprocessor/Preprocessor.cpp
   src/replay/ReplayClock.cpp
   src/replay/ReplayScheduler.cpp
   src/pipeline/Producer.cpp
