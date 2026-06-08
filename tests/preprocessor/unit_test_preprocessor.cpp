@@ -23,10 +23,6 @@ struct ScanPoints {
   std::size_t expected_removed{0};
 };
 
-struct LidarScans {
-  std::vector<data_types::LidarScan> scans;
-  std::size_t expected_removed_per_scan{0};
-};
 
 // Generates points based on req:
 //   "valid"           - 50 random finite points in [1, 50].
@@ -141,22 +137,6 @@ inline ScanPoints getPoints(std::string_view req) {
   return {{}, 0};
 }
 
-inline LidarScans getLidarScans(std::string_view req) {
-  constexpr int n = 20;
-  std::vector<data_types::LidarScan> result;
-  result.reserve(n);
-  std::size_t expected = 0;
-  for (int i = 0; i < n; ++i) {
-    auto sp = getPoints(req);
-    if (i == 0) expected = sp.expected_removed;
-    data_types::LidarScan scan;
-    scan.t.val = std::chrono::nanoseconds{i};
-    scan.points = std::move(sp.points);
-    scan.index = static_cast<uint32_t>(i + 1);
-    result.push_back(std::move(scan));
-  }
-  return {std::move(result), expected};
-}
 
 inline preprocessor::PreprocessorParams makeParams(bool invalid, bool range, bool downsample,
                                                    float min_r = 0.0f, float max_r = 0.0f,
