@@ -53,6 +53,7 @@ struct PipelineParams {
   /// @param e_ind Last scan boundary to process (exclusive). Use 0 to indicate end-of-sequence.
   PipelineParams(std::size_t cap, std::size_t s_ind, std::size_t e_ind)
       : capacity{cap}, start_index{s_ind}, end_index{e_ind} {}
+
   std::size_t capacity;     ///< Maximum number of scans buffered between producer and consumer.
   std::size_t start_index;  ///< Start index (inclusive) for replay.
   std::size_t end_index;  ///< End index (exclusive) for replay; 0 means process until sequence end.

@@ -3,8 +3,9 @@
 namespace slam_stack::pipeline {
 
 Consumer::Consumer(BoundedQueue<data_types::LidarScan>& queue, std::mutex& stats_mutex,
-                   PipelineStats& stats)
-    : queue_{queue}, stats_mutex_{stats_mutex}, stats_{stats} {}
+                   PipelineStats& stats,
+                   const preprocessor::PreprocessorParams& preprocessor_params)
+    : queue_{queue}, stats_mutex_{stats_mutex}, stats_{stats}, preprocessor_{preprocessor_params} {}
 
 void Consumer::update_stage_timing_(StageTimingStats& stats, std::chrono::nanoseconds sample) {
   if (stats.sample_count == 0) {
@@ -28,7 +29,7 @@ void Consumer::run() {
 
   while (queue_.pop(scan)) {
     const auto process_start = std::chrono::steady_clock::now();
-    (void)scan.points.size();
+    preprocessor_.preprocess(std::move(scan));
     const auto process_end = std::chrono::steady_clock::now();
 
     std::scoped_lock s_lock{stats_mutex_};
