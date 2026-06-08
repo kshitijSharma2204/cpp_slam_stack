@@ -21,6 +21,7 @@
 #include "pipeline/Consumer.hpp"
 #include "pipeline/PipelineTypes.hpp"
 #include "pipeline/Producer.hpp"
+#include "preprocessor/PreprocessorTypes.hpp"
 #include "replay/ReplayClock.hpp"
 
 namespace slam_stack::pipeline {
@@ -33,7 +34,8 @@ class PipelineRunner {
   /// @param clock Replay clock used for timestamp-aligned playback.
   /// @param param Pipeline configuration (queue capacity and index bounds).
   explicit PipelineRunner(slam_stack::data_loader::DataLoader& loader,
-                          slam_stack::replay::ReplayClock& clock, PipelineParams param);
+                          slam_stack::replay::ReplayClock& clock, PipelineParams pipeline_params,
+                          const preprocessor::PreprocessorParams& preprocessor_params);
 
   PipelineRunner(const PipelineRunner&) = delete;
   PipelineRunner& operator=(const PipelineRunner&) = delete;

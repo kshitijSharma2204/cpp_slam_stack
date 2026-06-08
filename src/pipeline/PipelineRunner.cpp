@@ -2,12 +2,14 @@
 
 namespace slam_stack::pipeline {
 PipelineRunner::PipelineRunner(slam_stack::data_loader::DataLoader& loader,
-                               slam_stack::replay::ReplayClock& clock, PipelineParams param)
-    : q_{param.capacity},
+                               slam_stack::replay::ReplayClock& clock,
+                               PipelineParams pipeline_params,
+                               const preprocessor::PreprocessorParams& preprocessor_params)
+    : q_{pipeline_params.capacity},
       stop_{false},
       started_{false},
-      producer_{loader, clock, q_, stop_, stats_mutex_, stats_, param},
-      consumer_{q_, stats_mutex_, stats_} {}
+      producer_{loader, clock, q_, stop_, stats_mutex_, stats_, pipeline_params},
+      consumer_{q_, stats_mutex_, stats_, preprocessor_params} {}
 
 PipelineRunner::~PipelineRunner() {
   request_stop();
