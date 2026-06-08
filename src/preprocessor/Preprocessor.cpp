@@ -34,7 +34,8 @@ void Preprocessor::rejectInvalid(data_types::LidarScan& scan) {
   const std::size_t before = scan.points.size();
 
   std::erase_if(scan.points, [](const data_types::PointXYZ_I& p) {
-    return !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z);
+    return !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+           (iszero(p.x) && iszero(p.y) && iszero(p.z));
   });
 
   stats_.invalids_rejected = before - scan.points.size();
