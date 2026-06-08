@@ -99,10 +99,12 @@ target_link_libraries(core
 add_executable(unit_tests
   tests/kitti_loader/unit_test_kitti_data_loader.cpp
   tests/pipeline/unit_test_bounded_queue.cpp
+  tests/preprocessor/unit_test_preprocessor.cpp
   tests/replay/unit_test_replay_clock.cpp
 )
 add_executable(integration_tests
   tests/pipeline/integration_test_pipeline_runner.cpp
+  tests/preprocessor/integration_test_preprocessor.cpp
   tests/replay/integration_test_replay_scheduler.cpp
 )
 
