@@ -35,8 +35,6 @@ class Consumer {
   void run();
 
  private:
-  static void update_stage_timing_(StageTimingStats& stats, std::chrono::nanoseconds sample);
-
   BoundedQueue<data_types::LidarScan>& queue_;
   std::mutex& stats_mutex_;
   PipelineStats& stats_;

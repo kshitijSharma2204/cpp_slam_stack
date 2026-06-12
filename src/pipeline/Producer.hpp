@@ -37,8 +37,6 @@ class Producer {
   void run();
 
  private:
-  /// @brief Aggregate one latency observation into the supplied statistics bucket.
-  static void update_stage_timing_(StageTimingStats& stats, std::chrono::nanoseconds sample);
   /// @brief Update stop reason without clobbering an already terminal state.
   void set_stop_reason_if_active_(PipelineStopReason reason);
 

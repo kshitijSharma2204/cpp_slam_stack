@@ -24,6 +24,22 @@ struct StageTimingStats {
   std::chrono::nanoseconds max{0};
 };
 
+inline void update_stage_timing(StageTimingStats& stats, std::chrono::nanoseconds sample) {
+  if (stats.sample_count == 0) {
+    stats.min = sample;
+    stats.max = sample;
+  } else {
+    if (sample < stats.min) {
+      stats.min = sample;
+    }
+    if (sample > stats.max) {
+      stats.max = sample;
+    }
+  }
+  stats.sample_count++;
+  stats.total += sample;
+}
+
 /// @brief Terminal status for a pipeline run.
 enum class PipelineStopReason {
   kNotStarted,
