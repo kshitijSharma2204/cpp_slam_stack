@@ -1,3 +1,14 @@
+/**
+ * @file BoundedQueue.hpp
+ * @author Kshitij Sharma
+ * @brief Thread-safe, capacity-bounded queue for inter-stage data handoff.
+ * @version 0.1
+ * @date 2026-04-21
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <condition_variable>

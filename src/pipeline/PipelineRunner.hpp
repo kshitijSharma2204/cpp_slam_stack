@@ -1,3 +1,14 @@
+/**
+ * @file PipelineRunner.hpp
+ * @author Kshitij Sharma
+ * @brief Orchestrates producer and consumer worker threads for the LiDAR replay pipeline.
+ * @version 0.1
+ * @date 2026-04-21
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <atomic>
@@ -10,6 +21,7 @@
 #include "pipeline/Consumer.hpp"
 #include "pipeline/PipelineTypes.hpp"
 #include "pipeline/Producer.hpp"
+#include "preprocessor/PreprocessorTypes.hpp"
 #include "replay/ReplayClock.hpp"
 
 namespace slam_stack::pipeline {
@@ -22,7 +34,8 @@ class PipelineRunner {
   /// @param clock Replay clock used for timestamp-aligned playback.
   /// @param param Pipeline configuration (queue capacity and index bounds).
   explicit PipelineRunner(slam_stack::data_loader::DataLoader& loader,
-                          slam_stack::replay::ReplayClock& clock, Params param);
+                          slam_stack::replay::ReplayClock& clock, PipelineParams pipeline_params,
+                          const preprocessor::PreprocessorParams& preprocessor_params);
 
   PipelineRunner(const PipelineRunner&) = delete;
   PipelineRunner& operator=(const PipelineRunner&) = delete;
@@ -31,10 +44,13 @@ class PipelineRunner {
 
   /// @brief Launch producer and consumer worker threads.
   void start();
+
   /// @brief Request cooperative shutdown of running workers.
   void request_stop();
+
   /// @brief Block until worker threads have finished execution.
   void join();
+
   /// @brief Return a thread-safe snapshot of current pipeline metrics.
   PipelineStats stats() const;
 

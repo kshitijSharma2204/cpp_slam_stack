@@ -1,3 +1,14 @@
+/**
+ * @file ReplayScheduler.hpp
+ * @author Kshitij Sharma
+ * @brief Time-correct scan emitter that enforces deterministic replay ordering against a ReplayClock.
+ * @version 0.1
+ * @date 2026-04-21
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <chrono>
