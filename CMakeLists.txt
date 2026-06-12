@@ -69,6 +69,7 @@ endif()
 add_library(core
   src/kitti/DataLoader.cpp
   src/config/ConfigReader.cpp
+  src/preprocessor/Preprocessor.cpp
   src/replay/ReplayClock.cpp
   src/replay/ReplayScheduler.cpp
   src/pipeline/Producer.cpp
@@ -98,10 +99,12 @@ target_link_libraries(core
 add_executable(unit_tests
   tests/kitti_loader/unit_test_kitti_data_loader.cpp
   tests/pipeline/unit_test_bounded_queue.cpp
+  tests/preprocessor/unit_test_preprocessor.cpp
   tests/replay/unit_test_replay_clock.cpp
 )
 add_executable(integration_tests
   tests/pipeline/integration_test_pipeline_runner.cpp
+  tests/preprocessor/integration_test_preprocessor.cpp
   tests/replay/integration_test_replay_scheduler.cpp
 )
 

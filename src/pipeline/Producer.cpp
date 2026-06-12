@@ -10,7 +10,7 @@ namespace slam_stack::pipeline {
 
 Producer::Producer(data_loader::DataLoader& loader, replay::ReplayClock& clock,
                    BoundedQueue<data_types::LidarScan>& queue, std::atomic_bool& stop,
-                   std::mutex& stats_mutex, PipelineStats& stats, Params params)
+                   std::mutex& stats_mutex, PipelineStats& stats, PipelineParams params)
     : loader_{loader},
       clock_{clock},
       queue_{queue},
@@ -18,23 +18,6 @@ Producer::Producer(data_loader::DataLoader& loader, replay::ReplayClock& clock,
       stats_mutex_{stats_mutex},
       stats_{stats},
       params_{params} {}
-
-void Producer::update_stage_timing_(StageTimingStats& stats, std::chrono::nanoseconds sample) {
-  if (stats.sample_count == 0) {
-    stats.min = sample;
-    stats.max = sample;
-  } else {
-    if (sample < stats.min) {
-      stats.min = sample;
-    }
-    if (sample > stats.max) {
-      stats.max = sample;
-    }
-  }
-
-  stats.sample_count++;
-  stats.total += sample;
-}
 
 void Producer::set_stop_reason_if_active_(PipelineStopReason reason) {
   std::scoped_lock s_lock{stats_mutex_};
@@ -75,7 +58,7 @@ void Producer::run() {
 
       {
         std::scoped_lock s_lock{stats_mutex_};
-        update_stage_timing_(stats_.load_latency, load_duration);
+        update_stage_timing(stats_.load_latency, load_duration);
       }
 
       if (!scan_opt) {
@@ -105,7 +88,7 @@ void Producer::run() {
 
       {
         std::scoped_lock s_lock{stats_mutex_};
-        update_stage_timing_(
+        update_stage_timing(
             stats_.queue_wait_latency,
             std::chrono::duration_cast<std::chrono::nanoseconds>(push_end - push_start));
       }

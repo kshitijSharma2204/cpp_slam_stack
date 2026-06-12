@@ -10,6 +10,7 @@
 
 #include "kitti/DataLoader.hpp"
 #include "pipeline/PipelineRunner.hpp"
+#include "preprocessor/PreprocessorTypes.hpp"
 #include "replay/ReplayClock.hpp"
 
 namespace fs = std::filesystem;
@@ -72,7 +73,9 @@ TEST(PipelineRunnerIntegration, ProcessesSyntheticDatasetAndCollectsStats) {
 
   slam_stack::data_loader::DataLoader loader("00", paths);
   slam_stack::replay::ReplayClock clock(1000.0);
-  slam_stack::pipeline::PipelineRunner runner(loader, clock, {2, 0, 0});
+  slam_stack::pipeline::PipelineRunner runner(
+      loader, clock, {2, 0, 0},
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false});
 
   runner.start();
   runner.join();
@@ -92,7 +95,9 @@ TEST(PipelineRunnerIntegration, RequestStopTerminatesRunCleanly) {
 
   slam_stack::data_loader::DataLoader loader("00", paths);
   slam_stack::replay::ReplayClock clock(0.1);
-  slam_stack::pipeline::PipelineRunner runner(loader, clock, {2, 0, 0});
+  slam_stack::pipeline::PipelineRunner runner(
+      loader, clock, {2, 0, 0},
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false});
 
   runner.start();
   std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -111,7 +116,9 @@ TEST(PipelineRunnerIntegration, MetadataLoadFailureIsReported) {
   slam_stack::data_loader::DatasetPaths paths{root / "calib", root / "velo", root / "poses"};
   slam_stack::data_loader::DataLoader loader("00", paths);
   slam_stack::replay::ReplayClock clock(1.0);
-  slam_stack::pipeline::PipelineRunner runner(loader, clock, {2, 0, 0});
+  slam_stack::pipeline::PipelineRunner runner(
+      loader, clock, {2, 0, 0},
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false});
 
   runner.start();
   runner.join();
