@@ -8,21 +8,6 @@ Build a production-structured C++ stack for:
 - LiDAR preprocessing and odometry
 - later: IMU fusion / ESKF (optional SLAM)
 
-Current Status
------------
-### Completed
-- KITTI data loader (timestamps + velodyne scans)
-- JSON-based dataset configuration
-- ReplayClock (speed control, pause/resume)
-- ReplayScheduler (deterministic ordering, external stop callback)
-- Bounded multithreaded pipeline (`PipelineRunner` + bounded queue)
-- Pipeline instrumentation (load / queue wait / process timing, processed count, stop reason)
-- Unit + integration tests (GoogleTest)
-- ASan + UBSan validation
-
-### Next
-- M4b: Pipeline architecture refactor (explicit producer / consumer split)
-
 Constraints
 -----------
 - No ROS
@@ -69,18 +54,3 @@ cmake --preset tsan
 cmake --build --preset tsan
 ctest --preset tsan
 ```
-
-Project Structure
------------------
-- src/        Core library (loader, replay, pipeline)
-- tests/      Unit + integration tests (loader, replay, pipeline)
-- apps/       Executables (future)
-- cmake/      CMake helpers (if needed)
-- thirdparty/ Submodules (googletest, nlohmann_json)
-
-Notes
------
-- Replay is deterministic and time-driven via ReplayClock.
-- ReplayScheduler enforces ordered emission with external stop control.
-- Integration tests use real KITTI data via dataset_config.json.
-- PipelineRunner provides bounded producer/consumer execution and metrics reporting.
