@@ -85,6 +85,8 @@ target_link_libraries(core PUBLIC project_options project_warnings)
 
 add_subdirectory(thirdparty/googletest)
 add_subdirectory(thirdparty/nlohmann_json)
+add_subdirectory(thirdparty/eigen)
+add_subdirectory(thirdparty/sophus)
 
 include(CTest)
 enable_testing()
@@ -94,6 +96,8 @@ target_link_libraries(core
     project_options
     project_warnings
     nlohmann_json::nlohmann_json
+    Eigen3::Eigen
+    Sophus::Sophus
 )
 
 add_executable(unit_tests
