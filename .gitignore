@@ -28,3 +28,6 @@ compile_commands.json
 
 # config paths for dataset
 src/config/dataset_config.json
+
+# claude
+.claude/
