@@ -35,12 +35,10 @@ void Producer::run() {
       return;
     }
 
-    const auto& metadata = loader_.metadata().value();
-
     std::vector<std::chrono::nanoseconds> timestamps;
-    timestamps.reserve(metadata.times.size());
-    for (const auto& time : metadata.times) {
-      timestamps.push_back(time.val);
+    timestamps.reserve(loader_.windows().size());
+    for (const auto& window : loader_.windows()) {
+      timestamps.push_back(window.trigger.since_epoch);
     }
 
     std::optional<slam_stack::data_types::LidarScan> scan;
@@ -51,7 +49,7 @@ void Producer::run() {
       }
 
       const auto load_start = std::chrono::steady_clock::now();
-      auto scan_opt = loader_.loadLidarScan(static_cast<uint32_t>(idx));
+      auto scan_opt = loader_.loadScan(static_cast<uint32_t>(idx));
       const auto load_end = std::chrono::steady_clock::now();
       const auto load_duration =
           std::chrono::duration_cast<std::chrono::nanoseconds>(load_end - load_start);
