@@ -4,9 +4,9 @@
 #include <fstream>
 #include <sstream>
 
-#include "kitti/RawTimestampParser.hpp"
+#include "kitti/TimestampParser.hpp"
 
-namespace slam_stack::kitti_raw {
+namespace slam_stack::kitti {
 
 namespace {
 
@@ -55,7 +55,7 @@ std::optional<std::vector<slam_stack::data_types::OxtsFrame>> loadOxtsFrames(
   }
   std::sort(data_paths.begin(), data_paths.end());
 
-  std::vector<slam_stack::data_types::RawTimestamp> timestamps;
+  std::vector<slam_stack::data_types::Timestamp> timestamps;
   if (!parseTimestampFile(timestamps_file, timestamps)) {
     return std::nullopt;
   }
@@ -88,4 +88,4 @@ std::optional<std::vector<slam_stack::data_types::OxtsFrame>> loadOxtsFrames(
   return frames;
 }
 
-}  // namespace slam_stack::kitti_raw
+}  // namespace slam_stack::kitti

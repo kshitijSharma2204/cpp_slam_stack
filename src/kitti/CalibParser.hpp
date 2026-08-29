@@ -1,5 +1,5 @@
 /**
- * @file RawCalibParser.hpp
+ * @file CalibParser.hpp
  * @author Kshitij Sharma
  * @brief Parses KITTI raw calibration files (`calib_velo_to_cam.txt`,
  * `calib_imu_to_velo.txt`) into rigid transforms.
@@ -22,7 +22,7 @@
 #include <sophus/se3.hpp>
 #pragma GCC diagnostic pop
 
-namespace slam_stack::kitti_raw {
+namespace slam_stack::kitti {
 
 /// @brief Parse a KITTI raw calibration file containing an `R: <9 floats row-major>`
 /// line and a `T: <3 floats>` line into a rigid transform.
@@ -31,4 +31,4 @@ namespace slam_stack::kitti_raw {
 /// otherwise.
 std::optional<Sophus::SE3d> parseRigidCalib(const std::filesystem::path& calib_file);
 
-}  // namespace slam_stack::kitti_raw
+}  // namespace slam_stack::kitti

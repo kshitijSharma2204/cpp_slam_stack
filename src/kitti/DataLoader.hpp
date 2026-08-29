@@ -1,13 +1,13 @@
 /**
  * @file DataLoader.hpp
  * @author Kshitij Sharma
- * @brief Interface for loading KITTI odometry LiDAR data.
- *
- * Declares the DataLoader class used to parse sequence metadata
- * and load individual LiDAR scans from the KITTI dataset.
- *
+ * @brief Loads KITTI raw drive data: Velodyne scans, their scan-timing windows, and
+ * paired OXTS frames.
  * @version 0.1
- * @date 2026-01-12
+ * @date 2026-08-23
+ *
+ * @copyright Copyright (c) 2026
+ *
  */
 
 #pragma once
@@ -15,71 +15,58 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <string>
 #include <vector>
 
-#include "DataTypes.hpp"
+#include "kitti/DataTypes.hpp"
 
 namespace slam_stack::data_loader {
 
 /// @struct DatasetPaths
-/// @brief Holds dataset root paths for KITTI odometry.
+/// @brief Root paths for one KITTI raw drive.
 struct DatasetPaths {
-  std::filesystem::path calib_root;     ///< Root containing times.txt and calib.txt
-  std::filesystem::path velodyne_root;  ///< Root containing velodyne .bin files
-  std::filesystem::path poses_root;     ///< Root containing ground-truth poses (optional for later)
+  std::filesystem::path velodyne_points_root;  ///< Contains data/ and timestamps*.txt
+  std::filesystem::path oxts_root;             ///< Contains data/ and timestamps.txt
 };
+
+/// @class DataLoader
+/// @brief Loads a KITTI raw drive's Velodyne scans paired with scan-timing windows and
+/// OXTS frames, for use in deskewing.
 class DataLoader {
  public:
-  /// @brief Construct a loader for a specific KITTI sequence.
-  /// @param seq Sequence identifier (e.g. "00")
-  /// @param paths Dataset root paths (configuration input)
+  /// @param paths Dataset root paths (configuration input).
   /// @note Constructor does not perform I/O. Call loadSequenceMetadata() explicitly.
-  explicit DataLoader(std::string seq, const DatasetPaths& paths);
+  explicit DataLoader(DatasetPaths paths);
 
-  DataLoader(const DataLoader& loader) = delete;
-  DataLoader& operator=(const DataLoader& loader) = delete;
-  DataLoader(DataLoader&& loader) = default;
-  DataLoader& operator=(DataLoader&& loader) = default;
-
+  DataLoader(const DataLoader&) = delete;
+  DataLoader& operator=(const DataLoader&) = delete;
+  DataLoader(DataLoader&&) = default;
+  DataLoader& operator=(DataLoader&&) = default;
   ~DataLoader() = default;
 
-  /// @brief Parse and validate sequence metadata.
-  /// @details This function:
-  /// - Parses `times.txt`
-  /// - Enumerates and sorts velodyne `.bin` files
-  /// - Validates alignment between timestamps and scans
-  /// @return true if metadata was loaded successfully, false otherwise
+  /// @brief Parse and validate drive metadata.
+  /// @details Enumerates velodyne `.bin` files, parses the three raw timestamp files,
+  /// loads all OXTS frames, and validates that all four sources agree on count.
+  /// @return true if metadata was loaded successfully, false otherwise.
   bool loadSequenceMetadata();
 
-  /// @brief Access loaded sequence metadata.
-  /// @pre loadSequenceMetadata() must have been called successfully.
-  /// @return Const reference to sequence metadata.
-  const std::optional<data_types::SequenceMetadata>& metadata() const noexcept;
+  /// @brief Number of scans available after a successful loadSequenceMetadata().
+  std::size_t scanCount() const noexcept;
 
-  /// @brief Load a single LiDAR scan by index.
-  /// @details This function:
-  /// - Loads exactly one scan from disk
-  /// - Reads the corresponding `.bin` file
-  /// - Parses point data into `PointXYZ_I`
-  /// - Associates the correct timestamp and index
-  /// @param index Scan index within the sequence
+  /// @brief Per-scan timing windows, in scan order, without loading any point clouds.
   /// @pre loadSequenceMetadata() must have been called successfully.
-  /// @return LidarScan if index is valid and load succeeds, std::nullopt otherwise
-  std::optional<data_types::LidarScan> loadLidarScan(uint32_t index) const;
+  const std::vector<slam_stack::data_types::ScanWindow>& windows() const noexcept;
+
+  /// @brief Load one scan, its scan-timing window, and its paired OXTS frame.
+  /// @pre loadSequenceMetadata() must have been called successfully.
+  /// @return LidarScan if index is valid and load succeeds, std::nullopt otherwise.
+  std::optional<slam_stack::data_types::LidarScan> loadScan(uint32_t index) const;
 
  private:
-  /// @brief helper method to parse times (in seconds) from the times.txt
-  /// @param times_file_path file path for the times.txt file that contains the timestamps for
-  /// various frames
-  /// @param out_times parsed timestamps vector
-  /// @return returns true if the parsing of the timestamps from the file is successful, false
-  /// otherwise
-  bool parseTimes(const std::filesystem::path& times_file_path,
-                  std::vector<data_types::Timestamp>& out_times) const;
-
-  std::string seq_id_;  ///< Sequence identifier (e.g. "00")
-  DatasetPaths paths_;  ///< Dataset root paths (configuration)
-  std::optional<data_types::SequenceMetadata> seq_metadata_;  ///< Parsed sequence metadata
+  DatasetPaths paths_;
+  std::vector<std::filesystem::path> bin_paths_;
+  std::vector<slam_stack::data_types::ScanWindow> windows_;
+  std::vector<slam_stack::data_types::OxtsFrame> oxts_frames_;
+  bool metadata_loaded_{false};
 };
+
 }  // namespace slam_stack::data_loader

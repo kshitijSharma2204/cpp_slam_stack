@@ -1,8 +1,8 @@
 /**
- * @file RawTimestampParser.hpp
+ * @file TimestampParser.hpp
  * @author Kshitij Sharma
  * @brief Parses KITTI raw drives' `timestamps*.txt` files (one absolute datetime per
- * line, nanosecond precision) into RawTimestamp values.
+ * line, nanosecond precision) into Timestamp values.
  * @version 0.1
  * @date 2026-08-23
  *
@@ -15,9 +15,9 @@
 #include <filesystem>
 #include <vector>
 
-#include "kitti/RawDataTypes.hpp"
+#include "kitti/DataTypes.hpp"
 
-namespace slam_stack::kitti_raw {
+namespace slam_stack::kitti {
 
 /// @brief Parse a KITTI raw `timestamps*.txt` file.
 /// @details Each line has the form `YYYY-MM-DD HH:MM:SS.fffffffff` (up to 9 fractional
@@ -28,6 +28,6 @@ namespace slam_stack::kitti_raw {
 /// @param out_times Parsed timestamps, in file order.
 /// @return true if the file opened and every line parsed successfully, false otherwise.
 bool parseTimestampFile(const std::filesystem::path& path,
-                        std::vector<slam_stack::data_types::RawTimestamp>& out_times);
+                        std::vector<slam_stack::data_types::Timestamp>& out_times);
 
-}  // namespace slam_stack::kitti_raw
+}  // namespace slam_stack::kitti

@@ -1,4 +1,4 @@
-#include "RawTimestampParser.hpp"
+#include "TimestampParser.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include <fstream>
 #include <string>
 
-namespace slam_stack::kitti_raw {
+namespace slam_stack::kitti {
 
 namespace {
 
@@ -66,7 +66,7 @@ bool parseLine(const std::string& line, std::chrono::nanoseconds& out_ns) {
 }  // namespace
 
 bool parseTimestampFile(const std::filesystem::path& path,
-                        std::vector<slam_stack::data_types::RawTimestamp>& out_times) {
+                        std::vector<slam_stack::data_types::Timestamp>& out_times) {
   std::ifstream in(path);
   if (!in.is_open()) {
     return false;
@@ -82,11 +82,11 @@ bool parseTimestampFile(const std::filesystem::path& path,
     if (!parseLine(line, ns)) {
       return false;
     }
-    slam_stack::data_types::RawTimestamp t;
+    slam_stack::data_types::Timestamp t;
     t.since_epoch = ns;
     out_times.push_back(t);
   }
   return true;
 }
 
-}  // namespace slam_stack::kitti_raw
+}  // namespace slam_stack::kitti
