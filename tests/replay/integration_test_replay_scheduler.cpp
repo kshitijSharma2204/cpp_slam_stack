@@ -3,30 +3,114 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
-#include "config/ConfigReader.hpp"
 #include "kitti/DataLoader.hpp"
 #include "replay/ReplayClock.hpp"
 #include "replay/ReplayScheduler.hpp"
 
+namespace fs = std::filesystem;
+
+namespace {
+
+const char* kOxtsLine =
+    "48.98254523586602 8.39036610004500 116.38214111328000 0.04220300000000 "
+    "0.02227500000000 1.03959632679490 5.91181523139241 3.74403859294320 6.98390467761731 "
+    "0.18333130383767 0.15356837236718 1.18885125806239 0.75031638425215 13.01972102311150 "
+    "1.31792569712924 0.31758112691796 13.02640423573430 0.17625848913349 0.19206552946943 "
+    "0.02318471760338 0.17653084596196 0.19117402913689 0.02936293384653 0.07707788269017 "
+    "0.01627882059610 4.00000000000000 8.00000000000000 -1.00000000000000 -1.00000000000000 "
+    "-1.00000000000000";
+
+void write_text_file(const fs::path& path, const std::string& content) {
+  fs::create_directories(path.parent_path());
+  std::ofstream out(path);
+  if (!out.is_open()) {
+    throw std::runtime_error("failed to open text file for writing");
+  }
+  out << content;
+}
+
+void write_kitti_bin(const fs::path& path, const std::vector<float>& floats) {
+  fs::create_directories(path.parent_path());
+  std::ofstream out(path, std::ios::binary);
+  if (!out.is_open()) {
+    throw std::runtime_error("failed to open bin file for writing");
+  }
+  out.write(reinterpret_cast<const char*>(floats.data()),
+            static_cast<std::streamsize>(floats.size() * sizeof(float)));
+  if (!out.good()) {
+    throw std::runtime_error("failed to write bin file");
+  }
+}
+
+// Formats a "YYYY-MM-DD HH:MM:SS.fffffffff" timestamp at a fixed base instant plus
+// `offset` (assumed small enough to stay within the same minute).
+std::string format_timestamp(std::chrono::nanoseconds offset) {
+  const int64_t total_ns = offset.count();
+  const int64_t extra_seconds = total_ns / 1'000'000'000LL;
+  const int64_t frac_ns = total_ns % 1'000'000'000LL;
+  const int64_t second = 34 + extra_seconds;
+
+  char buf[64];
+  std::snprintf(buf, sizeof(buf), "2011-10-03 12:55:%02lld.%09lld\n", (long long)second,
+                (long long)frac_ns);
+  return buf;
+}
+
+// Builds a synthetic KITTI-raw drive with `scan_count` scans, `spacing` apart, at
+// `root`, and returns its DatasetPaths. Self-contained: no real KITTI data needed.
+slam_stack::data_loader::DatasetPaths make_dataset(const fs::path& root, std::size_t scan_count,
+                                                    std::chrono::nanoseconds spacing) {
+  fs::remove_all(root);
+
+  slam_stack::data_loader::DatasetPaths paths{root / "velodyne_points", root / "oxts"};
+
+  std::string ts_trigger;
+  std::string ts_oxts;
+  for (std::size_t i = 0; i < scan_count; ++i) {
+    const auto offset = spacing * static_cast<int64_t>(i);
+    ts_trigger += format_timestamp(offset);
+    ts_oxts += format_timestamp(offset);
+
+    char name[32];
+    std::snprintf(name, sizeof(name), "%010zu.bin", i);
+    write_kitti_bin(paths.velodyne_points_root / "data" / name, {1.0f, 2.0f, 3.0f, 0.5f});
+
+    char oname[32];
+    std::snprintf(oname, sizeof(oname), "%010zu.txt", i);
+    write_text_file(paths.oxts_root / "data" / oname, std::string(kOxtsLine) + "\n");
+  }
+
+  write_text_file(paths.velodyne_points_root / "timestamps.txt", ts_trigger);
+  write_text_file(paths.velodyne_points_root / "timestamps_start.txt", ts_trigger);
+  write_text_file(paths.velodyne_points_root / "timestamps_end.txt", ts_trigger);
+  write_text_file(paths.oxts_root / "timestamps.txt", ts_oxts);
+
+  return paths;
+}
+
+}  // namespace
+
 class ReplaySchedulerIntegrationTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    paths_ = slam_stack::config::readDatasetPaths(json_path);
-    ASSERT_TRUE(paths_.has_value()) << "readDatasetPaths() failed";
+    const fs::path root = fs::temp_directory_path() / "slam_stack_replay_scheduler_it";
+    // 10Hz spacing, matching real KITTI Velodyne rate.
+    const auto paths = make_dataset(root, 25, std::chrono::milliseconds(100));
 
-    loader_ = std::make_unique<slam_stack::data_loader::DataLoader>(seq_, paths_.value());
+    loader_ = std::make_unique<slam_stack::data_loader::DataLoader>(paths);
     ASSERT_TRUE(loader_->loadSequenceMetadata()) << "loadSequenceMetadata() failed";
 
-    metadata_ = loader_->metadata();
-    ASSERT_TRUE(metadata_.has_value()) << "metadata() is empty after loadSequenceMetadata()";
-
-    ts_.reserve(metadata_->times.size());
-    for (const auto& t : metadata_->times) {
-      ts_.push_back(t.val);
+    ts_.reserve(loader_->windows().size());
+    for (const auto& w : loader_->windows()) {
+      ts_.push_back(w.trigger.since_epoch);
     }
 
     constexpr static std::size_t clamp_upper_bound = 50;
@@ -42,12 +126,8 @@ class ReplaySchedulerIntegrationTest : public ::testing::Test {
     sched.run(start_index, end_index);
   }
 
-  const std::string seq_ = "00";
-  const std::filesystem::path json_path = "../../src/config/dataset_config.json";
   std::size_t default_end_;
-  std::optional<slam_stack::data_loader::DatasetPaths> paths_;
   std::unique_ptr<slam_stack::data_loader::DataLoader> loader_;
-  std::optional<slam_stack::data_types::SequenceMetadata> metadata_;
   std::vector<std::chrono::nanoseconds> ts_;
 };
 
@@ -65,7 +145,7 @@ TEST_F(ReplaySchedulerIntegrationTest, EmitsInOrderAndTimestampsMonotonic) {
   std::optional<slam_stack::data_types::LidarScan> last_scan;
 
   auto load_fn = [&](std::size_t idx) -> bool {
-    last_scan = loader_->loadLidarScan(static_cast<uint32_t>(idx));
+    last_scan = loader_->loadScan(static_cast<uint32_t>(idx));
     return last_scan.has_value();
   };
 
@@ -112,7 +192,7 @@ TEST_F(ReplaySchedulerIntegrationTest, EmitsCorrectRangeWhenStartIndexNonZero) {
   std::optional<slam_stack::data_types::LidarScan> last_scan;
 
   auto load_fn = [&](std::size_t idx) -> bool {
-    last_scan = loader_->loadLidarScan(static_cast<uint32_t>(idx));
+    last_scan = loader_->loadScan(static_cast<uint32_t>(idx));
     return last_scan.has_value();
   };
 
@@ -163,7 +243,7 @@ TEST_F(ReplaySchedulerIntegrationTest, StopsWhenStopRequested) {
   slam_stack::replay::ReplayClock clock(speed);
 
   auto load_fn = [&](std::size_t idx) -> bool {
-    last_scan = loader_->loadLidarScan(static_cast<uint32_t>(idx));
+    last_scan = loader_->loadScan(static_cast<uint32_t>(idx));
     return last_scan.has_value();
   };
 
@@ -223,7 +303,7 @@ TEST_F(ReplaySchedulerIntegrationTest, HigherReplaySpeedReducesWallTime) {
   const std::size_t end_index = 20;
 
   auto load_fn = [&](std::size_t idx) -> bool {
-    return loader_->loadLidarScan(static_cast<uint32_t>(idx)).has_value();
+    return loader_->loadScan(static_cast<uint32_t>(idx)).has_value();
   };
   auto emit_fn = [](std::size_t, std::chrono::nanoseconds) {};
   auto wait_fn = [](std::chrono::nanoseconds d) { std::this_thread::sleep_for(d); };

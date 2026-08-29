@@ -2,99 +2,83 @@
 
 #include <algorithm>
 #include <fstream>
-#include <vector>
+
+#include "kitti/OxtsLoader.hpp"
+#include "kitti/TimestampParser.hpp"
 
 namespace slam_stack::data_loader {
 
-DataLoader::DataLoader(std::string seq, const DatasetPaths& paths)
-    : seq_id_{std::move(seq)}, paths_{paths} {}
+DataLoader::DataLoader(DatasetPaths paths) : paths_{std::move(paths)} {}
 
-bool DataLoader::parseTimes(const std::filesystem::path& times_file_path,
-                            std::vector<data_types::Timestamp>& out_times) const {
-  std::ifstream in(times_file_path);
-  if (!in.is_open()) {
+bool DataLoader::loadSequenceMetadata() {
+  const std::filesystem::path bin_dir = paths_.velodyne_points_root / "data";
+  const std::filesystem::path timestamps_file = paths_.velodyne_points_root / "timestamps.txt";
+  const std::filesystem::path timestamps_start_file =
+      paths_.velodyne_points_root / "timestamps_start.txt";
+  const std::filesystem::path timestamps_end_file =
+      paths_.velodyne_points_root / "timestamps_end.txt";
+
+  if (!std::filesystem::exists(bin_dir) || !std::filesystem::exists(timestamps_file) ||
+      !std::filesystem::exists(timestamps_start_file) ||
+      !std::filesystem::exists(timestamps_end_file)) {
     return false;
   }
 
-  out_times.clear();
-  std::string line;
-  while (std::getline(in, line)) {
-    if (line.empty()) {
-      continue;
-    }
-    try {
-      double seconds = std::stod(line);
-      data_types::Timestamp t;
-      t.val = std::chrono::nanoseconds(static_cast<int64_t>(seconds * 1'000'000'000.0));
-      out_times.push_back(t);
-    } catch (...) {
-      return false;
+  bin_paths_.clear();
+  for (const auto& entry : std::filesystem::directory_iterator(bin_dir)) {
+    if (entry.is_regular_file() && entry.path().extension() == ".bin") {
+      bin_paths_.push_back(entry.path());
     }
   }
+  std::sort(bin_paths_.begin(), bin_paths_.end());
+
+  std::vector<slam_stack::data_types::Timestamp> trigger_times;
+  std::vector<slam_stack::data_types::Timestamp> start_times;
+  std::vector<slam_stack::data_types::Timestamp> end_times;
+
+  if (!slam_stack::kitti::parseTimestampFile(timestamps_file, trigger_times) ||
+      !slam_stack::kitti::parseTimestampFile(timestamps_start_file, start_times) ||
+      !slam_stack::kitti::parseTimestampFile(timestamps_end_file, end_times)) {
+    return false;
+  }
+
+  const std::size_t n = bin_paths_.size();
+  if (trigger_times.size() != n || start_times.size() != n || end_times.size() != n) {
+    return false;
+  }
+
+  auto oxts = slam_stack::kitti::loadOxtsFrames(paths_.oxts_root);
+  if (!oxts.has_value() || oxts->size() != n) {
+    return false;
+  }
+  oxts_frames_ = std::move(*oxts);
+
+  windows_.clear();
+  windows_.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    slam_stack::data_types::ScanWindow window;
+    window.start = start_times[i];
+    window.trigger = trigger_times[i];
+    window.end = end_times[i];
+    windows_.push_back(window);
+  }
+
+  metadata_loaded_ = true;
   return true;
 }
 
-bool DataLoader::loadSequenceMetadata() {
-  seq_metadata_.emplace();
-  auto& metadata = *seq_metadata_;
-  metadata.seq_id = seq_id_;
-  metadata.calib_root = paths_.calib_root;
-  metadata.poses_root = paths_.poses_root;
-  metadata.velodyne_root = paths_.velodyne_root;
+std::size_t DataLoader::scanCount() const noexcept { return bin_paths_.size(); }
 
-  const std::filesystem::path times_file_path =
-      paths_.calib_root / "sequences" / seq_id_ / "times.txt";
-
-  const std::filesystem::path bin_files_dir =
-      metadata.velodyne_root / "sequences" / seq_id_ / "velodyne";
-
-  if (!std::filesystem::exists(times_file_path)) {
-    return false;
-  }
-
-  if (!std::filesystem::exists(bin_files_dir)) {
-    return false;
-  }
-
-  if (!parseTimes(times_file_path, metadata.times)) {
-    return false;
-  }
-
-  metadata.bin_paths.clear();
-
-  for (const auto& entry : std::filesystem::directory_iterator(bin_files_dir)) {
-    if (!entry.is_regular_file()) {
-      continue;
-    }
-    if (entry.path().extension() != ".bin") {
-      continue;
-    }
-    metadata.bin_paths.push_back(entry.path());
-  }
-  std::sort(metadata.bin_paths.begin(), metadata.bin_paths.end());
-
-  return metadata.times.size() == metadata.bin_paths.size();
+const std::vector<slam_stack::data_types::ScanWindow>& DataLoader::windows() const noexcept {
+  return windows_;
 }
 
-const std::optional<data_types::SequenceMetadata>& DataLoader::metadata() const noexcept {
-  return seq_metadata_;
-}
-
-std::optional<data_types::LidarScan> DataLoader::loadLidarScan(uint32_t index) const {
-  if (!seq_metadata_) {
+std::optional<slam_stack::data_types::LidarScan> DataLoader::loadScan(uint32_t index) const {
+  if (!metadata_loaded_ || index >= bin_paths_.size()) {
     return std::nullopt;
   }
 
-  const auto& metadata = *seq_metadata_;
-
-  if (index >= metadata.times.size() || index >= metadata.bin_paths.size()) {
-    return std::nullopt;
-  }
-
-  const auto& bin_path = metadata.bin_paths[index];
-
-  std::ifstream in(bin_path, std::ios::binary);
-
+  std::ifstream in(bin_paths_[index], std::ios::binary);
   if (!in.is_open()) {
     return std::nullopt;
   }
@@ -108,22 +92,20 @@ std::optional<data_types::LidarScan> DataLoader::loadLidarScan(uint32_t index) c
   }
 
   const std::size_t num_points = static_cast<std::size_t>(size / 16);
-
   std::vector<float> buf(num_points * 4);
   in.read(reinterpret_cast<char*>(buf.data()),
           static_cast<std::streamsize>(buf.size() * sizeof(float)));
-
   if (!in) {
     return std::nullopt;
   }
 
-  data_types::LidarScan scan;
+  slam_stack::data_types::LidarScan scan;
   scan.index = index;
-  scan.t = metadata.times[index];
+  scan.window = windows_[index];
+  scan.oxts = oxts_frames_[index];
   scan.points.reserve(num_points);
-
   for (std::size_t i = 0; i < num_points; ++i) {
-    data_types::PointXYZ_I p;
+    slam_stack::data_types::PointXYZ_I p;
     p.x = buf[i * 4 + 0];
     p.y = buf[i * 4 + 1];
     p.z = buf[i * 4 + 2];
@@ -132,4 +114,5 @@ std::optional<data_types::LidarScan> DataLoader::loadLidarScan(uint32_t index) c
   }
   return scan;
 }
+
 }  // namespace slam_stack::data_loader
