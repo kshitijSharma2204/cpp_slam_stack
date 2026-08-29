@@ -13,13 +13,16 @@
 
 #include <filesystem>
 #include <optional>
+#include <string>
 
 #include "kitti/DataLoader.hpp"
 
 namespace slam_stack::config {
 
+/// @brief Read KITTI dataset paths for one sequence from `kitti.<seq_id>` in the config
+/// JSON.
 std::optional<slam_stack::data_loader::DatasetPaths> readDatasetPaths(
-    const std::filesystem::path& json_path,
+    const std::filesystem::path& json_path, const std::string& seq_id,
     const std::filesystem::path& base_dir = std::filesystem::current_path());
 
 }  // namespace slam_stack::config

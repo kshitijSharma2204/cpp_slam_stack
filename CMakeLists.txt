@@ -68,6 +68,9 @@ endif()
 # -----------------------
 add_library(core
   src/kitti/DataLoader.cpp
+  src/kitti/TimestampParser.cpp
+  src/kitti/OxtsLoader.cpp
+  src/kitti/CalibParser.cpp
   src/config/ConfigReader.cpp
   src/preprocessor/Preprocessor.cpp
   src/replay/ReplayClock.cpp
@@ -85,6 +88,8 @@ target_link_libraries(core PUBLIC project_options project_warnings)
 
 add_subdirectory(thirdparty/googletest)
 add_subdirectory(thirdparty/nlohmann_json)
+add_subdirectory(thirdparty/eigen)
+add_subdirectory(thirdparty/sophus)
 
 include(CTest)
 enable_testing()
@@ -94,10 +99,12 @@ target_link_libraries(core
     project_options
     project_warnings
     nlohmann_json::nlohmann_json
+    Eigen3::Eigen
+    Sophus::Sophus
 )
 
 add_executable(unit_tests
-  tests/kitti_loader/unit_test_kitti_data_loader.cpp
+  tests/kitti_loader/unit_test_data_loader.cpp
   tests/pipeline/unit_test_bounded_queue.cpp
   tests/preprocessor/unit_test_preprocessor.cpp
   tests/replay/unit_test_replay_clock.cpp
