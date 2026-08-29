@@ -68,6 +68,10 @@ endif()
 # -----------------------
 add_library(core
   src/kitti/DataLoader.cpp
+  src/kitti/RawTimestampParser.cpp
+  src/kitti/OxtsLoader.cpp
+  src/kitti/RawCalibParser.cpp
+  src/kitti/RawDataLoader.cpp
   src/config/ConfigReader.cpp
   src/preprocessor/Preprocessor.cpp
   src/replay/ReplayClock.cpp
@@ -102,6 +106,7 @@ target_link_libraries(core
 
 add_executable(unit_tests
   tests/kitti_loader/unit_test_kitti_data_loader.cpp
+  tests/kitti_loader/unit_test_raw_data_loader.cpp
   tests/pipeline/unit_test_bounded_queue.cpp
   tests/preprocessor/unit_test_preprocessor.cpp
   tests/replay/unit_test_replay_clock.cpp
