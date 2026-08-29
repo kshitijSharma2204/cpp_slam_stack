@@ -1,8 +1,5 @@
 {
     "kitti": {
-        "poses_root": "kitti/data_odometry_poses/dataset"
-    },
-    "kitti_raw": {
         "00": {
             "velodyne_points_root": "kitti/raw_data/2011_10_03/2011_10_03_drive_0027_sync/velodyne_points",
             "oxts_root": "kitti/raw_data/2011_10_03/2011_10_03_drive_0027_sync/oxts"

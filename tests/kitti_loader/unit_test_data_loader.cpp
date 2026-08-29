@@ -4,15 +4,15 @@
 #include <fstream>
 #include <vector>
 
+#include "kitti/CalibParser.hpp"
+#include "kitti/DataLoader.hpp"
+#include "kitti/DataTypes.hpp"
 #include "kitti/OxtsLoader.hpp"
-#include "kitti/RawCalibParser.hpp"
-#include "kitti/RawDataLoader.hpp"
-#include "kitti/RawDataTypes.hpp"
-#include "kitti/RawTimestampParser.hpp"
+#include "kitti/TimestampParser.hpp"
 
 namespace fs = std::filesystem;
-using slam_stack::data_loader::RawDataLoader;
-using slam_stack::data_loader::RawDatasetPaths;
+using slam_stack::data_loader::DataLoader;
+using slam_stack::data_loader::DatasetPaths;
 
 static void writeTextFile(const fs::path& p, const std::string& content) {
   fs::create_directories(p.parent_path());
@@ -39,39 +39,39 @@ static const char* kOxtsLine =
     "0.01627882059610 4.00000000000000 8.00000000000000 -1.00000000000000 -1.00000000000000 "
     "-1.00000000000000";
 
-// -------------------- RawTimestampParser --------------------
+// -------------------- TimestampParser --------------------
 
-TEST(RawTimestampParser, MissingFileFails) {
-  std::vector<slam_stack::data_types::RawTimestamp> out;
-  EXPECT_FALSE(slam_stack::kitti_raw::parseTimestampFile("does_not_exist.txt", out));
+TEST(TimestampParser, MissingFileFails) {
+  std::vector<slam_stack::data_types::Timestamp> out;
+  EXPECT_FALSE(slam_stack::kitti::parseTimestampFile("does_not_exist.txt", out));
 }
 
-TEST(RawTimestampParser, ParsesValidLines) {
-  const fs::path tmp = fs::temp_directory_path() / "slam_stack_raw_ts_ok" / "timestamps.txt";
+TEST(TimestampParser, ParsesValidLines) {
+  const fs::path tmp = fs::temp_directory_path() / "slam_stack_ts_ok" / "timestamps.txt";
   fs::remove_all(tmp.parent_path());
   writeTextFile(tmp,
                 "2011-10-03 12:55:34.934675232\n"
                 "2011-10-03 12:55:35.038322640\n");
 
-  std::vector<slam_stack::data_types::RawTimestamp> out;
-  ASSERT_TRUE(slam_stack::kitti_raw::parseTimestampFile(tmp, out));
+  std::vector<slam_stack::data_types::Timestamp> out;
+  ASSERT_TRUE(slam_stack::kitti::parseTimestampFile(tmp, out));
   ASSERT_EQ(out.size(), 2u);
   EXPECT_LT(out[0].since_epoch, out[1].since_epoch);
 }
 
-TEST(RawTimestampParser, MalformedLineFails) {
-  const fs::path tmp = fs::temp_directory_path() / "slam_stack_raw_ts_bad" / "timestamps.txt";
+TEST(TimestampParser, MalformedLineFails) {
+  const fs::path tmp = fs::temp_directory_path() / "slam_stack_ts_bad" / "timestamps.txt";
   fs::remove_all(tmp.parent_path());
   writeTextFile(tmp, "not-a-timestamp\n");
 
-  std::vector<slam_stack::data_types::RawTimestamp> out;
-  EXPECT_FALSE(slam_stack::kitti_raw::parseTimestampFile(tmp, out));
+  std::vector<slam_stack::data_types::Timestamp> out;
+  EXPECT_FALSE(slam_stack::kitti::parseTimestampFile(tmp, out));
 }
 
 // -------------------- OxtsLoader --------------------
 
 TEST(OxtsLoader, MissingDirFails) {
-  auto frames = slam_stack::kitti_raw::loadOxtsFrames("does_not_exist");
+  auto frames = slam_stack::kitti::loadOxtsFrames("does_not_exist");
   EXPECT_FALSE(frames.has_value());
 }
 
@@ -82,7 +82,7 @@ TEST(OxtsLoader, LoadsMatchingFramesAndTimestamps) {
   writeTextFile(root / "data" / "0000000000.txt", std::string(kOxtsLine) + "\n");
   writeTextFile(root / "timestamps.txt", "2011-10-03 12:55:34.997992704\n");
 
-  auto frames = slam_stack::kitti_raw::loadOxtsFrames(root);
+  auto frames = slam_stack::kitti::loadOxtsFrames(root);
   ASSERT_TRUE(frames.has_value());
   ASSERT_EQ(frames->size(), 1u);
   EXPECT_DOUBLE_EQ((*frames)[0].lat, 48.98254523586602);
@@ -100,17 +100,17 @@ TEST(OxtsLoader, CountMismatchFails) {
   writeTextFile(root / "timestamps.txt",
                 "2011-10-03 12:55:34.997992704\n2011-10-03 12:55:35.097991168\n");
 
-  auto frames = slam_stack::kitti_raw::loadOxtsFrames(root);
+  auto frames = slam_stack::kitti::loadOxtsFrames(root);
   EXPECT_FALSE(frames.has_value());
 }
 
-// -------------------- RawCalibParser --------------------
+// -------------------- CalibParser --------------------
 
-TEST(RawCalibParser, MissingFileFails) {
-  EXPECT_FALSE(slam_stack::kitti_raw::parseRigidCalib("does_not_exist.txt").has_value());
+TEST(CalibParser, MissingFileFails) {
+  EXPECT_FALSE(slam_stack::kitti::parseRigidCalib("does_not_exist.txt").has_value());
 }
 
-TEST(RawCalibParser, ParsesIdentityRotationAndTranslation) {
+TEST(CalibParser, ParsesIdentityRotationAndTranslation) {
   const fs::path tmp = fs::temp_directory_path() / "slam_stack_calib_ok" / "calib.txt";
   fs::remove_all(tmp.parent_path());
   writeTextFile(tmp,
@@ -118,7 +118,7 @@ TEST(RawCalibParser, ParsesIdentityRotationAndTranslation) {
                 "R: 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0\n"
                 "T: 1.0 2.0 3.0\n");
 
-  auto se3 = slam_stack::kitti_raw::parseRigidCalib(tmp);
+  auto se3 = slam_stack::kitti::parseRigidCalib(tmp);
   ASSERT_TRUE(se3.has_value());
   EXPECT_NEAR(se3->translation().x(), 1.0, 1e-9);
   EXPECT_NEAR(se3->translation().y(), 2.0, 1e-9);
@@ -126,17 +126,17 @@ TEST(RawCalibParser, ParsesIdentityRotationAndTranslation) {
   EXPECT_TRUE(se3->rotationMatrix().isApprox(Eigen::Matrix3d::Identity(), 1e-9));
 }
 
-TEST(RawCalibParser, MissingRLineFails) {
+TEST(CalibParser, MissingRLineFails) {
   const fs::path tmp = fs::temp_directory_path() / "slam_stack_calib_nor" / "calib.txt";
   fs::remove_all(tmp.parent_path());
   writeTextFile(tmp, "T: 1.0 2.0 3.0\n");
 
-  EXPECT_FALSE(slam_stack::kitti_raw::parseRigidCalib(tmp).has_value());
+  EXPECT_FALSE(slam_stack::kitti::parseRigidCalib(tmp).has_value());
 }
 
-// -------------------- RawDataLoader --------------------
+// -------------------- DataLoader --------------------
 
-static void writeRawDrive(const fs::path& velo_root, const fs::path& oxts_root,
+static void writeDrive(const fs::path& velo_root, const fs::path& oxts_root,
                           int num_scans) {
   std::string ts_trigger;
   std::string ts_start;
@@ -167,11 +167,11 @@ static void writeRawDrive(const fs::path& velo_root, const fs::path& oxts_root,
   writeTextFile(oxts_root / "timestamps.txt", ts_oxts);
 }
 
-TEST(RawDataLoader, LoadMetadataFailsIfTimestampStartMissing) {
-  const fs::path tmp = fs::temp_directory_path() / "slam_stack_rawdl_no_start";
+TEST(DataLoader, LoadMetadataFailsIfTimestampStartMissing) {
+  const fs::path tmp = fs::temp_directory_path() / "slam_stack_dl_no_start";
   fs::remove_all(tmp);
 
-  RawDatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
+  DatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
   writeKittiBin(paths.velodyne_points_root / "data" / "0000000000.bin", {1.f, 2.f, 3.f, 0.5f});
   writeTextFile(paths.velodyne_points_root / "timestamps.txt",
                 "2011-10-03 12:55:34.000000000\n");
@@ -179,39 +179,39 @@ TEST(RawDataLoader, LoadMetadataFailsIfTimestampStartMissing) {
                 "2011-10-03 12:55:34.100000000\n");
   // timestamps_start.txt intentionally missing
 
-  RawDataLoader loader(paths);
+  DataLoader loader(paths);
   EXPECT_FALSE(loader.loadSequenceMetadata());
 }
 
-TEST(RawDataLoader, LoadMetadataFailsOnOxtsCountMismatch) {
-  const fs::path tmp = fs::temp_directory_path() / "slam_stack_rawdl_mismatch";
+TEST(DataLoader, LoadMetadataFailsOnOxtsCountMismatch) {
+  const fs::path tmp = fs::temp_directory_path() / "slam_stack_dl_mismatch";
   fs::remove_all(tmp);
 
-  RawDatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
-  writeRawDrive(paths.velodyne_points_root, paths.oxts_root, 2);
+  DatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
+  writeDrive(paths.velodyne_points_root, paths.oxts_root, 2);
   // Remove one oxts data file so counts disagree.
   fs::remove(paths.oxts_root / "data" / "0000000001.txt");
 
-  RawDataLoader loader(paths);
+  DataLoader loader(paths);
   EXPECT_FALSE(loader.loadSequenceMetadata());
 }
 
-TEST(RawDataLoader, LoadScanFailsIfMetadataNotLoaded) {
-  const fs::path tmp = fs::temp_directory_path() / "slam_stack_rawdl_nometa";
+TEST(DataLoader, LoadScanFailsIfMetadataNotLoaded) {
+  const fs::path tmp = fs::temp_directory_path() / "slam_stack_dl_nometa";
   fs::remove_all(tmp);
-  RawDatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
-  RawDataLoader loader(paths);
+  DatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
+  DataLoader loader(paths);
   EXPECT_FALSE(loader.loadScan(0).has_value());
 }
 
-TEST(RawDataLoader, LoadsScanWithWindowAndOxtsSuccessfully) {
-  const fs::path tmp = fs::temp_directory_path() / "slam_stack_rawdl_ok";
+TEST(DataLoader, LoadsScanWithWindowAndOxtsSuccessfully) {
+  const fs::path tmp = fs::temp_directory_path() / "slam_stack_dl_ok";
   fs::remove_all(tmp);
 
-  RawDatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
-  writeRawDrive(paths.velodyne_points_root, paths.oxts_root, 2);
+  DatasetPaths paths{tmp / "velodyne_points", tmp / "oxts"};
+  writeDrive(paths.velodyne_points_root, paths.oxts_root, 2);
 
-  RawDataLoader loader(paths);
+  DataLoader loader(paths);
   ASSERT_TRUE(loader.loadSequenceMetadata());
   EXPECT_EQ(loader.scanCount(), 2u);
 

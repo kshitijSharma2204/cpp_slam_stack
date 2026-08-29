@@ -1,11 +1,11 @@
-#include "RawCalibParser.hpp"
+#include "CalibParser.hpp"
 
 #include <Eigen/Core>
 #include <fstream>
 #include <sstream>
 #include <string>
 
-namespace slam_stack::kitti_raw {
+namespace slam_stack::kitti {
 
 namespace {
 
@@ -64,4 +64,4 @@ std::optional<Sophus::SE3d> parseRigidCalib(const std::filesystem::path& calib_f
   return Sophus::SE3d::fitToSE3(T_homogeneous);
 }
 
-}  // namespace slam_stack::kitti_raw
+}  // namespace slam_stack::kitti

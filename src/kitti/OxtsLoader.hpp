@@ -15,9 +15,9 @@
 #include <optional>
 #include <vector>
 
-#include "kitti/RawDataTypes.hpp"
+#include "kitti/DataTypes.hpp"
 
-namespace slam_stack::kitti_raw {
+namespace slam_stack::kitti {
 
 /// @brief Load every OXTS frame for a raw drive.
 /// @param oxts_root Directory containing `data/*.txt` (one frame per file, sorted by
@@ -27,4 +27,4 @@ namespace slam_stack::kitti_raw {
 std::optional<std::vector<slam_stack::data_types::OxtsFrame>> loadOxtsFrames(
     const std::filesystem::path& oxts_root);
 
-}  // namespace slam_stack::kitti_raw
+}  // namespace slam_stack::kitti

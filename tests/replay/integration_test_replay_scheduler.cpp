@@ -8,17 +8,17 @@
 #include <vector>
 
 #include "config/ConfigReader.hpp"
-#include "kitti/RawDataLoader.hpp"
+#include "kitti/DataLoader.hpp"
 #include "replay/ReplayClock.hpp"
 #include "replay/ReplayScheduler.hpp"
 
 class ReplaySchedulerIntegrationTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    auto raw_paths = slam_stack::config::readRawDatasetPaths(json_path, seq_);
-    ASSERT_TRUE(raw_paths.has_value()) << "readRawDatasetPaths() failed";
+    auto paths = slam_stack::config::readDatasetPaths(json_path, seq_);
+    ASSERT_TRUE(paths.has_value()) << "readDatasetPaths() failed";
 
-    loader_ = std::make_unique<slam_stack::data_loader::RawDataLoader>(raw_paths.value());
+    loader_ = std::make_unique<slam_stack::data_loader::DataLoader>(paths.value());
     ASSERT_TRUE(loader_->loadSequenceMetadata()) << "loadSequenceMetadata() failed";
 
     ts_.reserve(loader_->windows().size());
@@ -42,7 +42,7 @@ class ReplaySchedulerIntegrationTest : public ::testing::Test {
   const std::string seq_ = "00";
   const std::filesystem::path json_path = "../../src/config/dataset_config.json";
   std::size_t default_end_;
-  std::unique_ptr<slam_stack::data_loader::RawDataLoader> loader_;
+  std::unique_ptr<slam_stack::data_loader::DataLoader> loader_;
   std::vector<std::chrono::nanoseconds> ts_;
 };
 
@@ -57,7 +57,7 @@ TEST_F(ReplaySchedulerIntegrationTest, EmitsInOrderAndTimestampsMonotonic) {
   emitted_indices.reserve(end_index - start_index);
   emitted_ts.reserve(end_index - start_index);
 
-  std::optional<slam_stack::data_types::RawLidarScan> last_scan;
+  std::optional<slam_stack::data_types::LidarScan> last_scan;
 
   auto load_fn = [&](std::size_t idx) -> bool {
     last_scan = loader_->loadScan(static_cast<uint32_t>(idx));
@@ -104,7 +104,7 @@ TEST_F(ReplaySchedulerIntegrationTest, EmitsCorrectRangeWhenStartIndexNonZero) {
   emitted_indices.reserve(end_index - start_index);
   emitted_ts.reserve(end_index - start_index);
 
-  std::optional<slam_stack::data_types::RawLidarScan> last_scan;
+  std::optional<slam_stack::data_types::LidarScan> last_scan;
 
   auto load_fn = [&](std::size_t idx) -> bool {
     last_scan = loader_->loadScan(static_cast<uint32_t>(idx));
@@ -154,7 +154,7 @@ TEST_F(ReplaySchedulerIntegrationTest, StopsWhenStopRequested) {
   emitted_ts.reserve(end_index - start_index);
   std::atomic_bool external_stop{false};
 
-  std::optional<slam_stack::data_types::RawLidarScan> last_scan;
+  std::optional<slam_stack::data_types::LidarScan> last_scan;
   slam_stack::replay::ReplayClock clock(speed);
 
   auto load_fn = [&](std::size_t idx) -> bool {
