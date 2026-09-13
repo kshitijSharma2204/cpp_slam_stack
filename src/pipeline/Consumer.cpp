@@ -1,5 +1,7 @@
 #include "pipeline/Consumer.hpp"
 
+#include "deskew/Deskew.hpp"
+
 namespace slam_stack::pipeline {
 
 Consumer::Consumer(BoundedQueue<data_types::LidarScan>& queue, std::mutex& stats_mutex,
@@ -12,7 +14,8 @@ void Consumer::run() {
 
   while (queue_.pop(scan)) {
     const auto process_start = std::chrono::steady_clock::now();
-    preprocessor_.preprocess(std::move(scan));
+    data_types::LidarScan preprocessed_scan = preprocessor_.preprocess(std::move(scan));
+    deskew_.deskew(preprocessed_scan);
     const auto process_end = std::chrono::steady_clock::now();
 
     std::scoped_lock s_lock{stats_mutex_};
