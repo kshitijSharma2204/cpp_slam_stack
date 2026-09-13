@@ -13,6 +13,7 @@
 
 #include <mutex>
 
+#include "deskew/Deskew.hpp"
 #include "kitti/DataTypes.hpp"
 #include "pipeline/BoundedQueue.hpp"
 #include "pipeline/PipelineTypes.hpp"
@@ -39,6 +40,7 @@ class Consumer {
   std::mutex& stats_mutex_;
   PipelineStats& stats_;
   preprocessor::Preprocessor preprocessor_;
+  deskew::Deskew deskew_;
 };
 
 }  // namespace slam_stack::pipeline
