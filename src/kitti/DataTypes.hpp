@@ -94,8 +94,8 @@ struct OxtsFrame {
 struct LidarScan {
   std::vector<PointXYZ_I> points;  ///> 3D points from this scan (x, y, z, reflectance).
   uint32_t index{0};               ///> Index of this scan in the drive.
-  ScanWindow window;                ///> Start/trigger/end timing for this sweep.
-  OxtsFrame oxts;                   ///> OXTS frame associated with this scan.
+  ScanWindow window;               ///> Start/trigger/end timing for this sweep.
+  OxtsFrame oxts;                  ///> OXTS frame associated with this scan.
 };
 
 }  // namespace slam_stack::data_types
