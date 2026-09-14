@@ -78,6 +78,8 @@ add_library(core
   src/pipeline/Producer.cpp
   src/pipeline/Consumer.cpp
   src/pipeline/PipelineRunner.cpp
+  src/deskew/Deskew.cpp
+  src/odometry/VoxelMap.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -90,6 +92,14 @@ add_subdirectory(thirdparty/googletest)
 add_subdirectory(thirdparty/nlohmann_json)
 add_subdirectory(thirdparty/eigen)
 add_subdirectory(thirdparty/sophus)
+
+# Sophus's own headers trigger -Wgnu-zero-variadic-macro-arguments under this project's
+# -Wpedantic -Werror. Treat its include directories as system includes so the compiler
+# suppresses warnings originating there, without weakening -Werror for our own code.
+get_target_property(SOPHUS_INTERFACE_INCLUDES sophus INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(sophus PROPERTIES
+  INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${SOPHUS_INTERFACE_INCLUDES}"
+)
 
 include(CTest)
 enable_testing()
@@ -108,6 +118,8 @@ add_executable(unit_tests
   tests/pipeline/unit_test_bounded_queue.cpp
   tests/preprocessor/unit_test_preprocessor.cpp
   tests/replay/unit_test_replay_clock.cpp
+  tests/deskew/unit_test_deskew.cpp
+  tests/odometry/unit_test_voxel_map.cpp
 )
 add_executable(integration_tests
   tests/pipeline/integration_test_pipeline_runner.cpp
