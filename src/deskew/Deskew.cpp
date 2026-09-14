@@ -16,6 +16,8 @@ slam_stack::data_types::Timestamp Deskew::getInterpolatedPointTimestamp(
 }
 
 void Deskew::deskew(slam_stack::data_types::LidarScan& scan) {
+  // num_points - 1 == 0 would make the interpolation ratio divide by zero (UB, not
+  // NaN - confirmed under ubsan); nothing meaningful to interpolate with <= 1 point.
   if (scan.points.size() <= 1) {
     return;
   }
@@ -28,10 +30,13 @@ void Deskew::deskew(slam_stack::data_types::LidarScan& scan) {
 
     const double dt_seconds = std::chrono::duration<double>(dt).count();
 
+    // Translation first, rotation last - matches Sophus::SE3d::Tangent's convention.
     Eigen::Matrix<double, 6, 1> xi;
     xi << dt_seconds * scan.oxts.vf, dt_seconds * scan.oxts.vl, dt_seconds * scan.oxts.vu,
         dt_seconds * scan.oxts.wf, dt_seconds * scan.oxts.wl, dt_seconds * scan.oxts.wu;
 
+    // Applied directly (not inverted): dt = t_i - trigger, so exp(xi) already maps a
+    // point from its capture-time frame into the trigger-time frame.
     Sophus::SE3d point_transform = Sophus::SE3d::exp(xi);
 
     Eigen::Vector3d p_raw;
