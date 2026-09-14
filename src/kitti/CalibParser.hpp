@@ -15,12 +15,7 @@
 #include <filesystem>
 #include <optional>
 
-// Sophus's macros rely on a GNU token-pasting extension (##__VA_ARGS__) that this
-// project's -Wpedantic -Werror otherwise rejects; scope the suppression to this header.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wgnu-zero-variadic-macro-arguments"
 #include <sophus/se3.hpp>
-#pragma GCC diagnostic pop
 
 namespace slam_stack::kitti {
 
