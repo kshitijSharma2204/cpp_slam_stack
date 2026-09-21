@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kitti/DataLoader.hpp"
+#include "odometry/Odometry.hpp"
 #include "pipeline/PipelineRunner.hpp"
 #include "preprocessor/PreprocessorTypes.hpp"
 #include "replay/ReplayClock.hpp"
@@ -103,7 +104,8 @@ TEST(PipelineRunnerIntegration, ProcessesSyntheticDatasetAndCollectsStats) {
   slam_stack::replay::ReplayClock clock(1000.0);
   slam_stack::pipeline::PipelineRunner runner(
       loader, clock, {2, 0, 0},
-      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false});
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false},
+      slam_stack::odometry::OdometryParams{1.0f, 100.0f, 0.1f});
 
   runner.start();
   runner.join();
@@ -125,7 +127,8 @@ TEST(PipelineRunnerIntegration, RequestStopTerminatesRunCleanly) {
   slam_stack::replay::ReplayClock clock(0.1);
   slam_stack::pipeline::PipelineRunner runner(
       loader, clock, {2, 0, 0},
-      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false});
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false},
+      slam_stack::odometry::OdometryParams{1.0f, 100.0f, 0.1f});
 
   runner.start();
   std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -146,7 +149,8 @@ TEST(PipelineRunnerIntegration, MetadataLoadFailureIsReported) {
   slam_stack::replay::ReplayClock clock(1.0);
   slam_stack::pipeline::PipelineRunner runner(
       loader, clock, {2, 0, 0},
-      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false});
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false},
+      slam_stack::odometry::OdometryParams{1.0f, 100.0f, 0.1f});
 
   runner.start();
   runner.join();
