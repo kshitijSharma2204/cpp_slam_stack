@@ -83,6 +83,8 @@ add_library(core
   src/odometry/VoxelDownsample.cpp
   src/odometry/AdaptiveThreshold.cpp
   src/odometry/Odometry.cpp
+  src/evaluation/TrajectoryIO.cpp
+  src/evaluation/TrajectoryEvaluator.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -126,6 +128,8 @@ add_executable(unit_tests
   tests/odometry/unit_test_voxel_downsample.cpp
   tests/odometry/unit_test_adaptive_threshold.cpp
   tests/odometry/unit_test_odometry.cpp
+  tests/evaluation/unit_test_trajectory_io.cpp
+  tests/evaluation/unit_test_trajectory_evaluator.cpp
 )
 add_executable(integration_tests
   tests/pipeline/integration_test_pipeline_runner.cpp
@@ -154,3 +158,9 @@ target_link_libraries(integration_tests
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
 gtest_discover_tests(integration_tests)
+
+# -----------------------
+# Apps
+# -----------------------
+add_executable(run_odometry apps/run_odometry.cpp)
+target_link_libraries(run_odometry PRIVATE core)
