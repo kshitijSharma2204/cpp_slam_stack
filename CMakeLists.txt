@@ -80,6 +80,9 @@ add_library(core
   src/pipeline/PipelineRunner.cpp
   src/deskew/Deskew.cpp
   src/odometry/VoxelMap.cpp
+  src/odometry/VoxelDownsample.cpp
+  src/odometry/AdaptiveThreshold.cpp
+  src/odometry/Odometry.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC project_options project_warnings)
@@ -120,6 +123,9 @@ add_executable(unit_tests
   tests/replay/unit_test_replay_clock.cpp
   tests/deskew/unit_test_deskew.cpp
   tests/odometry/unit_test_voxel_map.cpp
+  tests/odometry/unit_test_voxel_downsample.cpp
+  tests/odometry/unit_test_adaptive_threshold.cpp
+  tests/odometry/unit_test_odometry.cpp
 )
 add_executable(integration_tests
   tests/pipeline/integration_test_pipeline_runner.cpp

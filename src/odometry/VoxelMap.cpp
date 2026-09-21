@@ -5,33 +5,23 @@
 
 namespace slam_stack::odometry {
 
-VoxelMap::VoxelMap(float voxel_size) : voxel_size_{voxel_size} { this->v_map_.clear(); }
-
-VoxelKey VoxelMap::getVoxelKey(const slam_stack::data_types::PointXYZ_I& point) {
-  // floor (not truncation) so negative coordinates round toward the correct voxel.
-  return VoxelKey{static_cast<int>(std::floor(point.x / this->voxel_size_)),
-                  static_cast<int>(std::floor(point.y / this->voxel_size_)),
-                  static_cast<int>(std::floor(point.z / this->voxel_size_))};
-}
-
-float VoxelMap::getSquaredDistance(const slam_stack::data_types::PointXYZ_I& p1,
-                                   const slam_stack::data_types::PointXYZ_I& p2) {
-  const float dx = p1.x - p2.x;
-  const float dy = p1.y - p2.y;
-  const float dz = p1.z - p2.z;
-
-  return (dx * dx) + (dy * dy) + (dz * dz);
+VoxelMap::VoxelMap(float voxel_size, float max_range, int max_points_per_voxel)
+    : voxel_size_{voxel_size}, max_range_{max_range}, max_points_per_voxel_{max_points_per_voxel} {
+  this->v_map_.clear();
 }
 
 void VoxelMap::insert(const std::vector<slam_stack::data_types::PointXYZ_I>& points) {
   for (const auto& point : points) {
-    v_map_[this->getVoxelKey(point)].push_back(point);
+    auto& bucket = v_map_[computeVoxelKey(point, voxel_size_)];
+    if (static_cast<int>(bucket.size()) < max_points_per_voxel_) {
+      bucket.push_back(point);
+    }
   }
 }
 
 std::optional<slam_stack::data_types::PointXYZ_I> VoxelMap::getNearestNeighbor(
     const slam_stack::data_types::PointXYZ_I& query_point) {
-  auto key = this->getVoxelKey(query_point);
+  auto key = computeVoxelKey(query_point, voxel_size_);
 
   std::optional<slam_stack::data_types::PointXYZ_I> best_point = std::nullopt;
   float best_distance_squared = std::numeric_limits<float>::max();
@@ -48,7 +38,7 @@ std::optional<slam_stack::data_types::PointXYZ_I> VoxelMap::getNearestNeighbor(
         // find(), not operator[]: a read-only lookup must not insert an empty bucket.
         if (v_map_.find(neighbor_key) != v_map_.end()) {
           for (const auto& p : v_map_.at(neighbor_key)) {
-            auto dist = this->getSquaredDistance(query_point, p);
+            auto dist = getSquaredDistance(query_point, p);
             if (dist < best_distance_squared) {
               best_distance_squared = dist;
               best_point = p;
@@ -59,5 +49,19 @@ std::optional<slam_stack::data_types::PointXYZ_I> VoxelMap::getNearestNeighbor(
     }
   }
   return best_point;
+}
+
+void VoxelMap::removeFarVoxels(const slam_stack::data_types::PointXYZ_I& current_position) {
+  const float max_range_squared = max_range_ * max_range_;
+  std::erase_if(v_map_, [this, &current_position, max_range_squared](const auto& entry) {
+    const VoxelKey& key = entry.first;
+    const float center_x = (static_cast<float>(key.x) + 0.5f) * voxel_size_;
+    const float center_y = (static_cast<float>(key.y) + 0.5f) * voxel_size_;
+    const float center_z = (static_cast<float>(key.z) + 0.5f) * voxel_size_;
+    const float dx = center_x - current_position.x;
+    const float dy = center_y - current_position.y;
+    const float dz = center_z - current_position.z;
+    return (dx * dx + dy * dy + dz * dz) > max_range_squared;
+  });
 }
 }  // namespace slam_stack::odometry
