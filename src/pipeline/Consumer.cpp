@@ -6,8 +6,14 @@ namespace slam_stack::pipeline {
 
 Consumer::Consumer(BoundedQueue<data_types::LidarScan>& queue, std::mutex& stats_mutex,
                    PipelineStats& stats,
-                   const preprocessor::PreprocessorParams& preprocessor_params)
-    : queue_{queue}, stats_mutex_{stats_mutex}, stats_{stats}, preprocessor_{preprocessor_params} {}
+                   const preprocessor::PreprocessorParams& preprocessor_params,
+                   const odometry::OdometryParams& odometry_params)
+    : queue_{queue},
+      stats_mutex_{stats_mutex},
+      stats_{stats},
+      preprocessor_{preprocessor_params},
+      odometry_{odometry_params.voxel_size, odometry_params.max_range,
+               odometry_params.min_threshold} {}
 
 void Consumer::run() {
   data_types::LidarScan scan;
@@ -16,6 +22,8 @@ void Consumer::run() {
     const auto process_start = std::chrono::steady_clock::now();
     data_types::LidarScan preprocessed_scan = preprocessor_.preprocess(std::move(scan));
     deskew_.deskew(preprocessed_scan);
+    odometry_.processScan(preprocessed_scan);
+    trajectory_.push_back(odometry_.getCurrentPose());
     const auto process_end = std::chrono::steady_clock::now();
 
     std::scoped_lock s_lock{stats_mutex_};
@@ -25,5 +33,7 @@ void Consumer::run() {
     stats_.processed_scans++;
   }
 }
+
+const std::vector<Sophus::SE3d>& Consumer::trajectory() const { return trajectory_; }
 
 }  // namespace slam_stack::pipeline

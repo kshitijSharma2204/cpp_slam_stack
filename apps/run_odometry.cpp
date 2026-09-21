@@ -1,0 +1,180 @@
+/**
+ * @file run_odometry.cpp
+ * @author Kshitij Sharma
+ * @brief Runs the full replay pipeline (load -> preprocess -> deskew -> odometry) over
+ * one KITTI raw drive, writes the estimated trajectory, and optionally evaluates it
+ * against KITTI ground-truth poses.
+ * @version 0.1
+ * @date 2026-09-20
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
+#include <cstdlib>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "config/ConfigReader.hpp"
+#include "evaluation/TrajectoryEvaluator.hpp"
+#include "evaluation/TrajectoryIO.hpp"
+#include "kitti/CalibParser.hpp"
+#include "kitti/DataLoader.hpp"
+#include "odometry/Odometry.hpp"
+#include "pipeline/PipelineRunner.hpp"
+#include "pipeline/PipelineTypes.hpp"
+#include "preprocessor/PreprocessorTypes.hpp"
+#include "replay/ReplayClock.hpp"
+
+namespace {
+
+struct CliArgs {
+  std::filesystem::path config_path;
+  std::string sequence_id;
+  std::filesystem::path output_trajectory;
+  std::optional<std::filesystem::path> ground_truth_path;
+  std::optional<std::filesystem::path> calib_velo_to_cam_path;
+  std::size_t start_index{0};
+  std::size_t end_index{0};
+};
+
+void printUsage(const char* program_name) {
+  std::cerr << "Usage: " << program_name
+            << " --config <dataset_config.json> --seq <id> --out <trajectory.txt>"
+               " [--gt <ground_truth_poses.txt>] [--calib <calib_velo_to_cam.txt>]"
+               " [--start <index>] [--end <index>]\n";
+}
+
+std::optional<CliArgs> parseArgs(int argc, char** argv) {
+  CliArgs args;
+  for (int i = 1; i < argc; ++i) {
+    const std::string flag = argv[i];
+    auto next_value = [&]() -> std::optional<std::string> {
+      if (i + 1 >= argc) {
+        return std::nullopt;
+      }
+      return std::string(argv[++i]);
+    };
+
+    if (flag == "--config") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.config_path = *value;
+    } else if (flag == "--seq") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.sequence_id = *value;
+    } else if (flag == "--out") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.output_trajectory = *value;
+    } else if (flag == "--gt") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.ground_truth_path = *value;
+    } else if (flag == "--calib") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.calib_velo_to_cam_path = *value;
+    } else if (flag == "--start") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.start_index = std::stoul(*value);
+    } else if (flag == "--end") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.end_index = std::stoul(*value);
+    } else {
+      return std::nullopt;
+    }
+  }
+
+  if (args.config_path.empty() || args.sequence_id.empty() || args.output_trajectory.empty()) {
+    return std::nullopt;
+  }
+  return args;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const auto args = parseArgs(argc, argv);
+  if (!args) {
+    printUsage(argv[0]);
+    return EXIT_FAILURE;
+  }
+
+  const auto dataset_paths =
+      slam_stack::config::readDatasetPaths(args->config_path, args->sequence_id);
+  if (!dataset_paths) {
+    std::cerr << "Failed to read dataset paths for sequence " << args->sequence_id << " from "
+              << args->config_path << "\n";
+    return EXIT_FAILURE;
+  }
+
+  slam_stack::data_loader::DataLoader loader(*dataset_paths);
+  slam_stack::replay::ReplayClock clock(100000.0);  // as-fast-as-possible replay for evaluation
+
+  const slam_stack::pipeline::PipelineParams pipeline_params{64, args->start_index,
+                                                              args->end_index};
+  // Odometry runs its own KISS-ICP double-downsampling (VoxelDownsample), so the
+  // preprocessor's downsampling filter is disabled here to avoid re-downsampling with
+  // different (centroid-based) semantics before Odometry ever sees the scan.
+  const slam_stack::preprocessor::PreprocessorParams preprocessor_params{
+      /*min_r=*/1.0f,
+      /*max_r=*/slam_stack::odometry::kSensorMaxRange,
+      /*vox_size=*/0.0f,
+      /*reject_invalid=*/true,
+      /*reject_out_of_range=*/true,
+      /*enable_downsampling=*/false};
+  const slam_stack::odometry::OdometryParams odometry_params{
+      /*voxel_size=*/slam_stack::odometry::kBaseVoxelSize,
+      /*max_range=*/slam_stack::odometry::kSensorMaxRange,
+      /*min_threshold=*/0.1f};
+
+  slam_stack::pipeline::PipelineRunner runner(loader, clock, pipeline_params, preprocessor_params,
+                                              odometry_params);
+  runner.start();
+  runner.join();
+
+  const auto stats = runner.stats();
+  std::cout << "Processed scans: " << stats.processed_scans << "\n";
+  std::cout << "Load failures:   " << stats.load_failures << "\n";
+
+  const auto& trajectory = runner.trajectory();
+  slam_stack::evaluation::writeKittiPoses(trajectory, args->output_trajectory);
+  std::cout << "Wrote " << trajectory.size() << " poses to " << args->output_trajectory << "\n";
+
+  if (!args->ground_truth_path || !args->calib_velo_to_cam_path) {
+    return EXIT_SUCCESS;
+  }
+
+  const auto ground_truth_cam = slam_stack::evaluation::loadKittiPoses(*args->ground_truth_path);
+  const auto tr_velo_to_cam = slam_stack::kitti::parseRigidCalib(*args->calib_velo_to_cam_path);
+  if (!ground_truth_cam || !tr_velo_to_cam) {
+    std::cerr << "Failed to load ground truth or calibration; skipping evaluation.\n";
+    return EXIT_SUCCESS;
+  }
+
+  // Ground-truth poses are in the camera frame: world<-cam_k. Odometry's estimate is
+  // in the velodyne frame: world<-velo_k. Since world<-velo_k = (world<-cam_k) *
+  // (cam<-velo), i.e. velo_k's pose composed with the fixed velo->cam extrinsic,
+  // convert each ground-truth pose into the velodyne frame before comparing.
+  std::vector<Sophus::SE3d> ground_truth_velo;
+  ground_truth_velo.reserve(ground_truth_cam->size());
+  for (const auto& pose_cam : *ground_truth_cam) {
+    ground_truth_velo.push_back(pose_cam * (*tr_velo_to_cam));
+  }
+
+  const auto error =
+      slam_stack::evaluation::evaluateRelativePoseError(trajectory, ground_truth_velo);
+  const std::size_t compared = std::min(trajectory.size(), ground_truth_velo.size());
+  std::cout << "\n--- Evaluation over " << compared << " poses ---\n";
+  std::cout << "Mean relative translation error (m): " << error.mean_translation_error << "\n";
+  std::cout << "RMSE relative translation error (m): " << error.rmse_translation_error << "\n";
+  std::cout << "Mean relative rotation error (deg):   " << error.mean_rotation_error_deg << "\n";
+
+  return EXIT_SUCCESS;
+}
