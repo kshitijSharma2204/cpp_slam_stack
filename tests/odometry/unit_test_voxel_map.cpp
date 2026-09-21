@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <limits>
+
 #include "kitti/DataTypes.hpp"
 #include "odometry/VoxelMap.hpp"
 
@@ -68,4 +70,44 @@ TEST(VoxelMap, NearestNeighborReturnsNulloptWhenOutsideSearchRadius) {
   auto result = map.getNearestNeighbor(slam_stack::data_types::PointXYZ_I{0.0f, 0.0f, 0.0f, 0.0f});
 
   EXPECT_FALSE(result.has_value());
+}
+
+TEST(VoxelMap, RespectsMaxPointsPerVoxelCap) {
+  // Cap of 1: only the first point inserted into a voxel is kept.
+  slam_stack::odometry::VoxelMap map(1.0f, std::numeric_limits<float>::max(), 1);
+  const slam_stack::data_types::PointXYZ_I first{0.1f, 0.1f, 0.1f, 0.5f};
+  const slam_stack::data_types::PointXYZ_I second{0.9f, 0.9f, 0.9f, 0.5f};  // same voxel {0,0,0}
+
+  map.insert({first});
+  map.insert({second});  // voxel already has 1 point - dropped
+
+  // Query right at the dropped point's location; if the cap worked, the only
+  // candidate the map actually knows about is "first", not "second".
+  auto result = map.getNearestNeighbor(second);
+
+  ASSERT_TRUE(result.has_value());
+  expectPointEqual(*result, first);
+}
+
+TEST(VoxelMap, RemoveFarVoxelsPrunesDistantVoxels) {
+  slam_stack::odometry::VoxelMap map(1.0f, /*max_range=*/10.0f);
+  const slam_stack::data_types::PointXYZ_I far_point{100.0f, 0.0f, 0.0f, 0.5f};
+  map.insert({far_point});
+
+  map.removeFarVoxels(slam_stack::data_types::PointXYZ_I{0.0f, 0.0f, 0.0f, 0.0f});
+
+  auto result = map.getNearestNeighbor(far_point);
+  EXPECT_FALSE(result.has_value());
+}
+
+TEST(VoxelMap, RemoveFarVoxelsKeepsNearbyVoxels) {
+  slam_stack::odometry::VoxelMap map(1.0f, /*max_range=*/10.0f);
+  const slam_stack::data_types::PointXYZ_I near_point{2.0f, 0.0f, 0.0f, 0.5f};
+  map.insert({near_point});
+
+  map.removeFarVoxels(slam_stack::data_types::PointXYZ_I{0.0f, 0.0f, 0.0f, 0.0f});
+
+  auto result = map.getNearestNeighbor(near_point);
+  ASSERT_TRUE(result.has_value());
+  expectPointEqual(*result, near_point);
 }
