@@ -7,6 +7,14 @@
 #include "sophus/se3.hpp"
 
 namespace slam_stack::odometry {
+
+/// @brief Runtime configuration for Odometry.
+struct OdometryParams {
+  float voxel_size;     ///< Base voxel size v; map/registration voxel sizes scale from it.
+  float max_range;      ///< Sensor's max range r_max, for map pruning and threshold updates.
+  float min_threshold;  ///< AdaptiveThreshold's minimum correspondence distance.
+};
+
 class Odometry {
  public:
   Odometry(float voxel_size, float max_range, float min_threshold);

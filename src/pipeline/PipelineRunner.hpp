@@ -13,10 +13,13 @@
 
 #include <atomic>
 #include <mutex>
+#include <sophus/se3.hpp>
 #include <thread>
+#include <vector>
 
 #include "kitti/DataLoader.hpp"
 #include "kitti/DataTypes.hpp"
+#include "odometry/Odometry.hpp"
 #include "pipeline/BoundedQueue.hpp"
 #include "pipeline/Consumer.hpp"
 #include "pipeline/PipelineTypes.hpp"
@@ -35,7 +38,8 @@ class PipelineRunner {
   /// @param param Pipeline configuration (queue capacity and index bounds).
   explicit PipelineRunner(slam_stack::data_loader::DataLoader& loader,
                           slam_stack::replay::ReplayClock& clock, PipelineParams pipeline_params,
-                          const preprocessor::PreprocessorParams& preprocessor_params);
+                          const preprocessor::PreprocessorParams& preprocessor_params,
+                          const odometry::OdometryParams& odometry_params);
 
   PipelineRunner(const PipelineRunner&) = delete;
   PipelineRunner& operator=(const PipelineRunner&) = delete;
@@ -53,6 +57,10 @@ class PipelineRunner {
 
   /// @brief Return a thread-safe snapshot of current pipeline metrics.
   PipelineStats stats() const;
+
+  /// @brief Estimated poses, one per processed scan, in processing order.
+  /// @pre Only safe to call after join() has returned.
+  const std::vector<Sophus::SE3d>& trajectory() const;
 
   /// @brief Ensures the pipeline is stopped and resources are released.
   ~PipelineRunner();
