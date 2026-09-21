@@ -10,3 +10,6 @@
 [submodule "thirdparty/sophus"]
 	path = thirdparty/sophus
 	url = https://github.com/strasdat/Sophus.git
+[submodule "thirdparty/open3d"]
+	path = thirdparty/open3d
+	url = https://github.com/isl-org/Open3D.git
