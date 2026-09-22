@@ -59,4 +59,12 @@ PipelineStats PipelineRunner::stats() const {
 const std::vector<Sophus::SE3d>& PipelineRunner::trajectory() const {
   return consumer_.trajectory();
 }
+
+const std::vector<std::vector<data_types::PointXYZ_I>>& PipelineRunner::mapUpdates() const {
+  return consumer_.mapUpdates();
+}
+
+const std::vector<std::vector<data_types::PointXYZ_I>>& PipelineRunner::rawScans() const {
+  return consumer_.rawScans();
+}
 }  // namespace slam_stack::pipeline
