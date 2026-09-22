@@ -66,7 +66,7 @@ endif()
 # -----------------------
 # Core library
 # -----------------------
-add_library(core
+add_library(slam_stack_core
   src/kitti/DataLoader.cpp
   src/kitti/TimestampParser.cpp
   src/kitti/OxtsLoader.cpp
@@ -86,8 +86,8 @@ add_library(core
   src/evaluation/TrajectoryIO.cpp
   src/evaluation/TrajectoryEvaluator.cpp
 )
-target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(core PUBLIC project_options project_warnings)
+target_include_directories(slam_stack_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(slam_stack_core PUBLIC project_options project_warnings)
 
 # -----------------------
 # Tests (GoogleTest)
@@ -97,6 +97,20 @@ add_subdirectory(thirdparty/googletest)
 add_subdirectory(thirdparty/nlohmann_json)
 add_subdirectory(thirdparty/eigen)
 add_subdirectory(thirdparty/sophus)
+add_subdirectory(thirdparty/robin-map)
+
+# Open3D: force its build options before add_subdirectory() runs, since option()
+# inside Open3D's own CMakeLists only takes effect if the cache variable isn't
+# already set. BUILD_GUI is off because it pulls in Filament, whose prebuilt binary
+# requires libc++ (not installed on this system) - the classic Visualizer API we use
+# for point-cloud/trajectory rendering lives in a separate module and doesn't need it.
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_PYTHON_MODULE OFF CACHE BOOL "" FORCE)
+set(BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BUILD_CUDA_MODULE OFF CACHE BOOL "" FORCE)
+set(BUILD_GUI OFF CACHE BOOL "" FORCE)
+add_subdirectory(thirdparty/open3d)
 
 # Sophus's own headers trigger -Wgnu-zero-variadic-macro-arguments under this project's
 # -Wpedantic -Werror. Treat its include directories as system includes so the compiler
@@ -106,16 +120,37 @@ set_target_properties(sophus PROPERTIES
   INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${SOPHUS_INTERFACE_INCLUDES}"
 )
 
+# Same treatment for Open3D's headers, for the same reason.
+get_target_property(OPEN3D_INTERFACE_INCLUDES Open3D INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(Open3D PROPERTIES
+  INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${OPEN3D_INTERFACE_INCLUDES}"
+)
+
+# Eigen's TridiagonalEigenSolver.h has an assert-only variable that becomes unused
+# once NDEBUG strips the assert - only visible in Release builds (-DNDEBUG). Same fix.
+get_target_property(EIGEN_INTERFACE_INCLUDES eigen INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(eigen PROPERTIES
+  INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${EIGEN_INTERFACE_INCLUDES}"
+)
+
+# Preemptively the same treatment for robin_map, matching every other third-party
+# dependency above - avoids a repeat of the Eigen Release-build surprise.
+get_target_property(ROBIN_MAP_INTERFACE_INCLUDES robin_map INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(robin_map PROPERTIES
+  INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${ROBIN_MAP_INTERFACE_INCLUDES}"
+)
+
 include(CTest)
 enable_testing()
 
-target_link_libraries(core
+target_link_libraries(slam_stack_core
   PUBLIC
     project_options
     project_warnings
     nlohmann_json::nlohmann_json
     Eigen3::Eigen
     Sophus::Sophus
+    tsl::robin_map
 )
 
 add_executable(unit_tests
@@ -142,7 +177,7 @@ target_include_directories(unit_tests PRIVATE
 )
 target_link_libraries(unit_tests 
   PRIVATE 
-  core 
+  slam_stack_core 
   GTest::gtest_main
 )
 
@@ -151,7 +186,7 @@ target_include_directories(integration_tests PRIVATE
 )
 target_link_libraries(integration_tests 
   PRIVATE 
-  core 
+  slam_stack_core 
   GTest::gtest_main
 )
 
@@ -163,4 +198,15 @@ gtest_discover_tests(integration_tests)
 # Apps
 # -----------------------
 add_executable(run_odometry apps/run_odometry.cpp)
-target_link_libraries(run_odometry PRIVATE core)
+target_link_libraries(run_odometry PRIVATE slam_stack_core)
+
+add_executable(visualize_odometry apps/visualize_odometry.cpp)
+target_link_libraries(visualize_odometry PRIVATE slam_stack_core Open3D::Open3D)
+# Open3D's static-library build (our config: BUILD_SHARED_LIBS=OFF, BUILD_PYTHON_MODULE=OFF)
+# compiles itself with -fsanitize=safe-stack (see Open3DMakeHardeningFlags.cmake). That flag
+# must also reach this executable's own link step, or __safestack_unsafe_stack_ptr - defined
+# by the safe-stack runtime the flag pulls in - is left undefined.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_compile_options(visualize_odometry PRIVATE -fsanitize=safe-stack)
+  target_link_options(visualize_odometry PRIVATE -fsanitize=safe-stack)
+endif()
