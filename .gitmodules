@@ -13,3 +13,6 @@
 [submodule "thirdparty/open3d"]
 	path = thirdparty/open3d
 	url = https://github.com/isl-org/Open3D.git
+[submodule "thirdparty/robin-map"]
+	path = thirdparty/robin-map
+	url = https://github.com/Tessil/robin-map.git
