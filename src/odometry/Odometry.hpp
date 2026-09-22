@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "kitti/DataTypes.hpp"
 #include "odometry/AdaptiveThreshold.hpp"
 #include "odometry/VoxelDownsample.hpp"
@@ -31,6 +33,10 @@ class Odometry {
   /// @brief The most recently estimated sensor pose in the map/world frame.
   Sophus::SE3d getCurrentPose() const;
 
+  /// @brief The world-frame points inserted into the map by the most recent
+  /// processScan() call - the growing map, one scan's worth at a time.
+  const std::vector<slam_stack::data_types::PointXYZ_I>& getLastMapPoints() const;
+
  private:
   VoxelMap map_;
   AdaptiveThreshold threshold_;
@@ -41,5 +47,6 @@ class Odometry {
   Sophus::SE3d last_pose_;
   Sophus::SE3d second_last_pose_;
   int scan_count_{0};
+  std::vector<slam_stack::data_types::PointXYZ_I> last_map_points_;
 };
 }  // namespace slam_stack::odometry
