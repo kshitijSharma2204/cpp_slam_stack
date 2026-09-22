@@ -24,6 +24,8 @@ void Consumer::run() {
     deskew_.deskew(preprocessed_scan);
     odometry_.processScan(preprocessed_scan);
     trajectory_.push_back(odometry_.getCurrentPose());
+    map_updates_.push_back(odometry_.getLastMapPoints());
+    raw_scans_.push_back(preprocessed_scan.points);
     const auto process_end = std::chrono::steady_clock::now();
 
     std::scoped_lock s_lock{stats_mutex_};
@@ -35,5 +37,13 @@ void Consumer::run() {
 }
 
 const std::vector<Sophus::SE3d>& Consumer::trajectory() const { return trajectory_; }
+
+const std::vector<std::vector<data_types::PointXYZ_I>>& Consumer::mapUpdates() const {
+  return map_updates_;
+}
+
+const std::vector<std::vector<data_types::PointXYZ_I>>& Consumer::rawScans() const {
+  return raw_scans_;
+}
 
 }  // namespace slam_stack::pipeline

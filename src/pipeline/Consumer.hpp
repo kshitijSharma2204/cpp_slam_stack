@@ -44,6 +44,17 @@ class Consumer {
   /// PipelineRunner::join()) - trajectory_ is written without locking during run().
   const std::vector<Sophus::SE3d>& trajectory() const;
 
+  /// @brief World-frame points added to the map by each processed scan, in
+  /// processing order (map_updates()[i] pairs with trajectory()[i]).
+  /// @pre Same precondition as trajectory().
+  const std::vector<std::vector<data_types::PointXYZ_I>>& mapUpdates() const;
+
+  /// @brief Each scan's raw points in sensor-local frame, after preprocessing and
+  /// deskewing but before Odometry's own downsampling - preserves the Velodyne's
+  /// per-ring structure, unlike mapUpdates(). raw_scans()[i] pairs with trajectory()[i].
+  /// @pre Same precondition as trajectory().
+  const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
+
  private:
   BoundedQueue<data_types::LidarScan>& queue_;
   std::mutex& stats_mutex_;
@@ -52,6 +63,8 @@ class Consumer {
   deskew::Deskew deskew_;
   odometry::Odometry odometry_;
   std::vector<Sophus::SE3d> trajectory_;
+  std::vector<std::vector<data_types::PointXYZ_I>> map_updates_;
+  std::vector<std::vector<data_types::PointXYZ_I>> raw_scans_;
 };
 
 }  // namespace slam_stack::pipeline

@@ -62,6 +62,17 @@ class PipelineRunner {
   /// @pre Only safe to call after join() has returned.
   const std::vector<Sophus::SE3d>& trajectory() const;
 
+  /// @brief World-frame points added to the map by each processed scan, in
+  /// processing order (mapUpdates()[i] pairs with trajectory()[i]).
+  /// @pre Only safe to call after join() has returned.
+  const std::vector<std::vector<data_types::PointXYZ_I>>& mapUpdates() const;
+
+  /// @brief Each scan's raw points in sensor-local frame, after preprocessing and
+  /// deskewing but before Odometry's own downsampling (rawScans()[i] pairs with
+  /// trajectory()[i]).
+  /// @pre Only safe to call after join() has returned.
+  const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
+
   /// @brief Ensures the pipeline is stopped and resources are released.
   ~PipelineRunner();
 
