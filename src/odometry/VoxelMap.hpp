@@ -2,8 +2,9 @@
 
 #include <limits>
 #include <optional>
-#include <unordered_map>
 #include <vector>
+
+#include <tsl/robin_map.h>
 
 #include "kitti/DataTypes.hpp"
 #include "odometry/PointUtils.hpp"
@@ -50,8 +51,7 @@ class VoxelMap {
   float voxel_size_{0.0};
   float max_range_{0.0};
   int max_points_per_voxel_{20};
-  std::unordered_map<VoxelKey, std::vector<slam_stack::data_types::PointXYZ_I>, VoxelKeyHash>
-      v_map_;
+  tsl::robin_map<VoxelKey, std::vector<slam_stack::data_types::PointXYZ_I>, VoxelKeyHash> v_map_;
 };
 
 }  // namespace slam_stack::odometry
