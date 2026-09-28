@@ -6,6 +6,7 @@
 
 namespace slam_stack::config {
 
+/// @brief Resolves a relative path against base_dir; absolute paths pass through unchanged.
 static std::filesystem::path resolvePath(const std::filesystem::path& p,
                                          const std::filesystem::path& base_dir) {
   if (p.is_absolute()) {

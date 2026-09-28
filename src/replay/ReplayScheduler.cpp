@@ -58,6 +58,8 @@ void ReplayScheduler::run(std::size_t start_index, std::size_t end_index) {
 
     const ns target = target_time_rel_(i);
 
+    // Sleep in wait_time_ slices, not the full remaining gap, so should_stop_fn_ is
+    // rechecked periodically instead of oversleeping past a stop request.
     while (!(should_stop_fn_ && should_stop_fn_()) && clock_.now() < target) {
       const ns now = clock_.now();
       const ns remaining = target - now;

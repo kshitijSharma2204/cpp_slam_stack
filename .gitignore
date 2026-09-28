@@ -26,6 +26,14 @@ compile_commands.json
 # Logs
 *.log
 
+# Python
+scripts/__pycache__/
+
+# Large/raw result data: keep plots/images in results/, not source data or video.
+# Video lives on YouTube instead; see README results section.
+results/**/*.mp4
+results/**/*.txt
+
 # config paths for dataset
 src/config/dataset_config.json
 

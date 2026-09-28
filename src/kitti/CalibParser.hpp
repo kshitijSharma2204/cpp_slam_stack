@@ -19,11 +19,8 @@
 
 namespace slam_stack::kitti {
 
-/// @brief Parse a KITTI raw calibration file containing an `R: <9 floats row-major>`
-/// line and a `T: <3 floats>` line into a rigid transform.
-/// @param calib_file Path to `calib_velo_to_cam.txt` or `calib_imu_to_velo.txt`.
-/// @return The transform if both lines are present and well-formed, std::nullopt
-/// otherwise.
+/// @brief Reads a calib_velo_to_cam.txt or calib_imu_to_velo.txt file's R and T lines
+/// into a rigid transform, returning nullopt if either line is missing or malformed.
 std::optional<Sophus::SE3d> parseRigidCalib(const std::filesystem::path& calib_file);
 
 }  // namespace slam_stack::kitti

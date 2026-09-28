@@ -19,14 +19,8 @@
 
 namespace slam_stack::kitti {
 
-/// @brief Parse a KITTI raw `timestamps*.txt` file.
-/// @details Each line has the form `YYYY-MM-DD HH:MM:SS.fffffffff` (up to 9 fractional
-/// digits). Lines are converted to nanoseconds since Unix epoch, treating the wall-clock
-/// value as UTC; since these values are only ever compared to each other, the epoch
-/// convention needs to be consistent, not calendar-accurate.
-/// @param path Path to the timestamps file.
-/// @param out_times Parsed timestamps, in file order.
-/// @return true if the file opened and every line parsed successfully, false otherwise.
+/// @brief Parses a KITTI timestamps*.txt file's lines into nanoseconds since Unix
+/// epoch, treated as UTC just so every value stays consistent for comparison.
 bool parseTimestampFile(const std::filesystem::path& path,
                         std::vector<slam_stack::data_types::Timestamp>& out_times);
 

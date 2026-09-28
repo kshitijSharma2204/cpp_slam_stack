@@ -22,8 +22,10 @@
 
 namespace slam_stack::pipeline {
 
+/// @brief Loads scans in timestamp-paced order and pushes them onto the shared queue.
 class Producer {
  public:
+  /// @brief Construct with the shared loader, clock, queue, and stop/stats state.
   Producer(data_loader::DataLoader& loader, replay::ReplayClock& clock,
            BoundedQueue<data_types::LidarScan>& queue, std::atomic_bool& stop,
            std::mutex& stats_mutex, PipelineStats& stats, PipelineParams params);
@@ -34,19 +36,20 @@ class Producer {
   Producer& operator=(Producer&&) = delete;
   ~Producer() = default;
 
+  /// @brief Load metadata, then push scans onto the queue at their original pacing.
   void run();
 
  private:
   /// @brief Update stop reason without clobbering an already terminal state.
   void set_stop_reason_if_active_(PipelineStopReason reason);
 
-  data_loader::DataLoader& loader_;
-  replay::ReplayClock& clock_;
-  BoundedQueue<data_types::LidarScan>& queue_;
-  std::atomic_bool& stop_;
-  std::mutex& stats_mutex_;
-  PipelineStats& stats_;
-  PipelineParams params_;
+  data_loader::DataLoader& loader_;             ///< Source of scan metadata and data.
+  replay::ReplayClock& clock_;                  ///< Paces scan release by capture time.
+  BoundedQueue<data_types::LidarScan>& queue_;  ///< Shared handoff queue to Consumer.
+  std::atomic_bool& stop_;                      ///< Shared cooperative-cancellation flag.
+  std::mutex& stats_mutex_;                     ///< Guards stats_, shared with Consumer.
+  PipelineStats& stats_;                        ///< Shared instrumentation counters.
+  PipelineParams params_;                       ///< Queue capacity and scan index bounds.
 };
 
 }  // namespace slam_stack::pipeline

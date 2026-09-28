@@ -40,9 +40,8 @@ class ReplayClock {
   /// @brief Resume time progression from the paused replay time.
   void resume();
 
-  /// @brief Set a new speed factor (> 0).
-  /// If running, the change is continuous (no jumps in now()).
-  /// @param speed
+  /// @brief Sets a new speed factor (> 0); if already running, now() keeps moving
+  /// continuously through the change instead of jumping.
   void set_speed(double speed);
 
   /// @brief Current replay time in nanoseconds.
@@ -53,13 +52,13 @@ class ReplayClock {
   /// changes.
   void rebase_to_current_now_();
 
-  double speed_{1.0};
-  bool started_{false};
-  bool paused_{false};
+  double speed_{1.0};    ///< Current replay speed factor.
+  bool started_{false};  ///< Set once start() has been called.
+  bool paused_{false};   ///< True between pause() and resume().
 
-  std::chrono::steady_clock::time_point wall_start_{};
-  std::chrono::nanoseconds replay_start_{0};
-  std::chrono::nanoseconds replay_pause_{0};
+  std::chrono::steady_clock::time_point wall_start_{};  ///< Wall time now() is based from.
+  std::chrono::nanoseconds replay_start_{0};            ///< Replay time at wall_start_.
+  std::chrono::nanoseconds replay_pause_{0};            ///< Replay time when paused.
 };
 
 }  // namespace slam_stack::replay
