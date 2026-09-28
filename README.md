@@ -1,9 +1,9 @@
-# Project1 - KITTI C++ LiDAR (-IMU) Odometry/SLAM Stack
+# Project - KITTI C++ LiDAR (-IMU) Odometry/SLAM Stack
 
-A production-structured C++ stack that replays a KITTI raw drive through a bounded,
-multithreaded pipeline, estimates the vehicle's trajectory with a KISS-ICP-style
-scan-to-map LiDAR odometry front end, evaluates it against ground truth, and can
-replay the result live in an Open3D viewer.
+This project replays a KITTI raw drive through a bounded, multithreaded pipeline, and
+estimates the vehicle's trajectory along the way using a KISS-ICP-style scan-to-map
+LiDAR odometry front end. It can then evaluate that estimate against ground truth,
+and play the whole thing back live in an Open3D viewer.
 
 Goal
 ----
@@ -38,13 +38,13 @@ Environment
    ```bash
    cp src/config/dataset_config.example.json src/config/dataset_config.json
    ```
-   `dataset_config.json` is gitignored - every checkout needs its own copy with
-   local paths.
+   `dataset_config.json` is gitignored, so every checkout needs its own copy filled
+   in with local paths.
 3. **Run odometry headlessly**, writing a trajectory and (with `--gt`/`--calib`)
    evaluation metrics:
    ```bash
    ./build/release/run_odometry --config src/config/dataset_config.json --seq 00 \
-     --out results/trajectory_00.txt \
+     --out results/seq_00/trajectory_00.txt \
      --gt <path-to-kitti-odometry-poses>/00.txt \
      --calib <path-to-kitti-raw-calib>/calib_velo_to_cam.txt
    ```
@@ -54,7 +54,7 @@ Environment
    ```
 5. **Plot the trajectory**, optionally against ground truth:
    ```bash
-   python3 scripts/plot_trajectory.py results/trajectory_00.txt \
+   python3 scripts/plot_trajectory.py results/seq_00/trajectory_00.txt \
      --gt <path-to-kitti-odometry-poses>/00.txt \
      --calib <path-to-kitti-raw-calib>/calib_velo_to_cam.txt
    ```
@@ -113,7 +113,7 @@ flowchart TB
 | `src/evaluation/` | `TrajectoryIO` (KITTI pose format) and `TrajectoryEvaluator` (relative pose error) |
 | `src/config/` | Dataset path configuration (`dataset_config.json`) |
 | `apps/` | `run_odometry` (headless) and `visualize_odometry` (Open3D viewer) |
-| `scripts/` | `plot_trajectory.py` and build/CI helper scripts |
+| `scripts/` | `plot_trajectory.py`, `plot_evaluation_metrics.py`, and build/CI helper scripts |
 | `tests/` | Unit and integration tests (GoogleTest/CTest) |
 
 ## Pipeline Walkthrough
@@ -125,13 +125,14 @@ sequence:
    in `dataset_config.json` and resolves it to that drive's Velodyne and OXTS
    folders.
 2. **Two threads start.** `PipelineRunner` spins up a producer thread and a consumer
-   thread, connected by a bounded queue (fixed capacity) - if the consumer falls
-   behind, the producer blocks instead of piling scans up in memory, per the
-   "no unbounded queues" constraint above.
+   thread, connected by a bounded queue with a fixed capacity. If the consumer ever
+   falls behind, the producer just blocks instead of piling scans up in memory,
+   which is what the "no unbounded queues" constraint above is about.
 3. **Producer: read and pace.** The producer loads each scan's metadata up front,
    then uses `ReplayClock`/`ReplayScheduler` to release each scan at roughly the
-   spacing it was originally captured at, instead of reading the disk as fast as
-   possible - a deterministic simulation of a live sensor feed.
+   spacing it was originally captured at, rather than reading the disk as fast as
+   it possibly can. That's what makes this a deterministic simulation of a live
+   sensor feed rather than just a fast batch read.
 4. **Consumer: filter.** For each scan popped off the queue, `Preprocessor` runs
    three filters in order: drop invalid returns, drop points outside the sensor's
    usable range, then voxel-downsample what's left.
@@ -143,14 +144,15 @@ sequence:
    scan against its own running `VoxelMap` (scan-to-map ICP, KISS-ICP style, with
    an adaptive correspondence threshold), inserts the scan's points into that map,
    and records the new estimated pose.
-7. **Results accumulate in memory.** Every scan's pose goes into the trajectory;
-   every scan's newly-inserted map points go into the map updates. This happens
-   for both binaries - `run_odometry` just never reads the map side of it, so the
-   map is never written to disk today (see [Future Scope](#future-scope)).
+7. **Results accumulate in memory.** Every scan's pose goes into the trajectory, and
+   every scan's newly-inserted map points go into the map updates. This happens for
+   both binaries the same way; `run_odometry` just never reads the map side of it,
+   which is why the map never actually gets written to disk today (see
+   [Future Scope](#future-scope)).
 8. **What each binary does with that:**
    - `run_odometry` waits for both threads to finish, writes the whole trajectory
-     to `--out` in KITTI pose format, and - if you passed `--gt`/`--calib` -
-     evaluates it against ground truth.
+     out to `--out` in KITTI pose format, and, if you passed `--gt`/`--calib`,
+     evaluates it against ground truth too.
    - `visualize_odometry` replays the trajectory and growing map scan-by-scan in
      an Open3D window as the pipeline runs, instead of writing anything to disk.
 
@@ -168,8 +170,8 @@ run_odometry --config <dataset_config.json> --seq <id> --out <trajectory.txt>
   process.
 - `--gt`/`--calib` are optional and only used together, to evaluate the estimate
   against ground truth (see [Evaluation Methodology](#evaluation-methodology)).
-- **Output:** prints processed/failed scan counts, writes the trajectory to
-  `--out`, and - if `--gt`/`--calib` were given - prints mean/RMSE relative
+- **Output:** it prints processed/failed scan counts, writes the trajectory to
+  `--out`, and, if you gave it `--gt`/`--calib`, also prints the mean/RMSE relative
   translation error (m) and mean relative rotation error (deg).
 
 ### `visualize_odometry` - interactive Open3D window, same pipeline
@@ -178,8 +180,9 @@ run_odometry --config <dataset_config.json> --seq <id> --out <trajectory.txt>
 visualize_odometry --config <path> --seq <id> [options]
 ```
 
-Required: `--config`, `--seq`. Everything else is optional; run with `--help` for
-the full built-in reference. Highlights:
+The only flags you actually need are `--config` and `--seq`; everything else below
+is optional, and running with `--help` prints the full built-in reference. Here are
+the highlights:
 
 - **Render mode** (mutually exclusive, default = accumulated map with a height
   colormap): `--raw-scan` (one scan's raw points, replacing each frame),
@@ -199,22 +202,40 @@ the full built-in reference. Highlights:
 ### `scripts/plot_trajectory.py` - overlay trajectories on a top-down plot
 
 ```bash
-python3 scripts/plot_trajectory.py results/seq00_baseline.txt:baseline \
-    results/seq00_dense.txt:dense-voxel-0.1 --output results/seq00_compare.png
+python3 scripts/plot_trajectory.py results/seq_00/seq00_baseline.txt:baseline \
+    results/seq_00/seq00_dense.txt:dense-voxel-0.1 --output results/seq_00/seq00_compare.png
 ```
 
-Each positional argument is `path` or `path:label`, so multiple `run_odometry`
-outputs can be overlaid and labeled for comparison. `--gt`/`--calib` overlay
-ground truth (converted and re-anchored into the same frame as the estimate -
-see below); `--output` saves to a file instead of opening a window.
+Each positional argument is either a plain `path` or a `path:label` pair, so you can
+overlay several `run_odometry` outputs at once and label each one for comparison.
+Pass `--gt`/`--calib` if you also want ground truth drawn on the same plot (we convert
+and re-anchor it into the same frame as the estimate first, as explained below), and
+`--output` if you'd rather save the plot to a file than have a window pop up.
+
+### `scripts/plot_evaluation_metrics.py` - per-step translation/rotation error plot
+
+```bash
+python3 scripts/plot_evaluation_metrics.py results/seq_00/trajectory_00.txt \
+  --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt \
+  --output results/seq_00/evaluation_metrics_00.png
+```
+
+Unlike `plot_trajectory.py`, `--gt` and `--calib` are both required here, since the
+whole point of this script is the comparison. It recomputes the same per-step relative
+pose error `TrajectoryEvaluator` does (see [Evaluation Methodology](#evaluation-methodology)
+below), then plots translation and rotation error against scan index, with the
+mean/RMSE values from that computation drawn on as reference lines. It also prints
+those same aggregate numbers to the terminal, so you can check them against what
+`run_odometry` printed for the same run.
 
 ## Evaluation Methodology
 
-Ground-truth poses (KITTI odometry benchmark) are given in the **camera** frame;
-`run_odometry`'s estimate is in the **velodyne** frame. Comparing them requires
-converting one into the other with the drive's `calib_velo_to_cam.txt` extrinsic
-first - otherwise the comparison (or an overlay plot) is meaningless, offset by
-the camera↔velodyne mounting transform:
+Ground-truth poses from the KITTI odometry benchmark are given in the **camera**
+frame, but `run_odometry`'s own estimate comes out in the **velodyne** frame. So
+before we can compare the two, we first have to convert one into the other using
+the drive's `calib_velo_to_cam.txt` extrinsic. Skip that step and the comparison
+(or an overlay plot) is meaningless, since it's offset by the camera-to-velodyne
+mounting transform:
 
 ```mermaid
 flowchart TB
@@ -231,25 +252,26 @@ flowchart TB
     RPE --> METRICS["mean / RMSE translation error (m)<br/>mean rotation error (deg)"]
 ```
 
-`TrajectoryEvaluator` compares via **relative pose error** (the per-step motion
-error) rather than absolute position - this cancels out any constant frame
-offset between the two trajectories, which is also why `run_odometry`'s
-evaluation numbers can look good even though a raw absolute-position overlay
-would look offset (see the frame re-anchoring note in
-`scripts/plot_trajectory.py`'s `load_gt_translations_in_velo_frame`).
+`TrajectoryEvaluator` compares the two trajectories using **relative pose error**,
+which is the per-step motion error rather than absolute position. That choice
+cancels out any constant frame offset between them, which is also why
+`run_odometry`'s evaluation numbers can still look good even when a raw
+absolute-position overlay would look offset (see the frame re-anchoring note in
+`scripts/plot_trajectory.py`'s `load_gt_translations_in_velo_frame` if you want the
+details).
 
-**Frame-count caveat:** KITTI's raw drive folders and the curated odometry-
-benchmark ground truth aren't always frame-for-frame identical - the benchmark
-subset sometimes trims a few frames off the corresponding raw drive. `run_odometry`
-evaluates over `min(estimated_poses, ground_truth_poses)`, silently dropping any
-extra frames at the end rather than erroring - check the "Evaluation over N poses"
-line if you expect N to exactly match your scan count.
+**Frame-count caveat:** KITTI's raw drive folders and its curated odometry-benchmark
+ground truth aren't always frame-for-frame identical, since the benchmark sometimes
+trims a few frames off the end of the corresponding raw drive. `run_odometry` just
+evaluates over `min(estimated_poses, ground_truth_poses)` and quietly drops whatever
+extra frames are left over, rather than erroring out, so check the "Evaluation over
+N poses" line if you're expecting N to exactly match your scan count.
 
 ## Known Limitations
 
-This is pure LiDAR odometry - scan-to-map ICP with no loop closure or backend
-optimization - so estimation error **accumulates monotonically** over a run,
-with no correction mechanism today:
+This is pure LiDAR odometry: scan-to-map ICP with no loop closure or backend
+optimization behind it. That means estimation error just **accumulates
+monotonically** over the course of a run, and nothing here corrects it today:
 
 - **Trajectory drift.** Small per-step errors (a few centimeters of translation,
   a fraction of a degree of rotation) compound over long/looping drives.
@@ -259,9 +281,10 @@ with no correction mechanism today:
   its *estimated* pose. On a sequence with a loop, this shows up as visible
   ghosting/double walls where the return pass doesn't overlay the first pass of
   the same physical location.
-- **No absolute correction.** Nothing here (GPS, map-matching, loop closure)
-  bounds the drift - it can only grow with distance, which is a problem for any
-  real (ADAS-style) use of this trajectory over more than a short distance.
+- **No absolute correction.** Nothing here, whether that's GPS, map-matching, or
+  loop closure, ever bounds the drift, so it just keeps growing with distance. That's
+  a real problem if this trajectory is ever used for anything ADAS-style over more
+  than a short distance.
 
 ## Future Scope
 
@@ -287,15 +310,14 @@ Ranked by how directly they address the drift/ghosting above:
 
 ## Results
 
-_Numbers below are from actual runs; screenshots/plots/video from
-`visualize_odometry` are still to be captured and dropped in here._
+_Numbers and media below are from actual runs._
 
 ### Sequence 00
 
 - **Command:**
   ```bash
   ./build/release/run_odometry --config src/config/dataset_config.json --seq 00 \
-    --out results/trajectory_00.txt --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt
+    --out results/seq_00/trajectory_00.txt --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt
   ```
 - **Processed scans:** 4544 (0 load failures) · **Evaluated over:** 4541 poses
 - **Metrics:**
@@ -306,18 +328,54 @@ _Numbers below are from actual runs; screenshots/plots/video from
   | RMSE relative translation error (m) | 0.0406346 |
   | Mean relative rotation error (deg) | 0.110326 |
 
-- **Trajectory plot** (estimated vs. ground truth, top-down):
+- **Per-step error plot** (translation and rotation error at every scan, against the
+  mean/RMSE lines above):
 
-  ![Sequence 00: estimated trajectory vs. ground truth](results/gt_vs_kiss_icp_00.png)
+  ![Sequence 00: per-step translation and rotation error vs. ground truth](results/seq_00/evaluation_metrics_00.png)
+
+  Two outliers worth explaining, both traced to `Odometry::processScan`:
+
+  - **The huge spike at the start:** scan 2 has no prior motion to predict from, so
+    it starts ICP from a zero-motion guess with the adaptive threshold still at its floor.
+  - **The smaller periodic spikes:** these line up with sharp turns, where actual motion
+    departs most from the constant-velocity prediction (see [Known Limitations](#known-limitations)).
 
   Generated with:
   ```bash
-  python3 scripts/plot_trajectory.py results/trajectory_00.txt \
+  python3 scripts/plot_evaluation_metrics.py results/seq_00/trajectory_00.txt \
     --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt \
-    --output results/gt_vs_kiss_icp_00.png
+    --output results/seq_00/evaluation_metrics_00.png
   ```
-- **Visualizer screenshots/video:** _TODO - capture from `visualize_odometry`,
-  particularly around the loop-closure point where map ghosting is expected_
+
+- **Trajectory plot** (estimated vs. ground truth, top-down):
+
+  ![Sequence 00: estimated trajectory vs. ground truth](results/seq_00/gt_vs_kiss_icp_00.png)
+
+  Generated with:
+  ```bash
+  python3 scripts/plot_trajectory.py results/seq_00/trajectory_00.txt \
+    --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt \
+    --output results/seq_00/gt_vs_kiss_icp_00.png
+  ```
+- **Visualizer capture** (accumulated map, turbo height colormap, white trajectory,
+  angle camera):
+
+  ![Sequence 00: accumulated map and trajectory in visualize_odometry](results/seq_00/lidar_odometry_and_map_visualized_00.gif)
+
+  **Full video:**
+
+  [![KISS-ICP KITTI Seq 00](https://img.youtube.com/vi/KpuFt6l73v8/0.jpg)](https://youtu.be/KpuFt6l73v8)
+
+  <details>
+  <summary>More screenshots</summary>
+
+  ![Sequence 00 visualizer screenshot 1](results/seq_00/lidar_odometry_and_map_visualized_00_1.png)
+  ![Sequence 00 visualizer screenshot 2](results/seq_00/lidar_odometry_and_map_visualized_00_2.png)
+  ![Sequence 00 visualizer screenshot 3](results/seq_00/lidar_odometry_and_map_visualized_00_3.png)
+  ![Sequence 00 visualizer screenshot 4](results/seq_00/lidar_odometry_and_map_visualized_00_4.png)
+  ![Sequence 00 visualizer screenshot 5](results/seq_00/lidar_odometry_and_map_visualized_00_5.png)
+
+  </details>
 
 
 ## Development
