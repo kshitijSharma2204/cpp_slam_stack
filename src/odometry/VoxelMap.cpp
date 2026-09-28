@@ -52,16 +52,22 @@ std::optional<slam_stack::data_types::PointXYZ_I> VoxelMap::getNearestNeighbor(
 }
 
 void VoxelMap::removeFarVoxels(const slam_stack::data_types::PointXYZ_I& current_position) {
+  // tsl::robin_map has no std::erase_if overload (that's specific to std:: containers),
+  // so this iterates and erases manually instead.
   const float max_range_squared = max_range_ * max_range_;
-  std::erase_if(v_map_, [this, &current_position, max_range_squared](const auto& entry) {
-    const VoxelKey& key = entry.first;
+  for (auto it = v_map_.begin(); it != v_map_.end();) {
+    const VoxelKey& key = it->first;
     const float center_x = (static_cast<float>(key.x) + 0.5f) * voxel_size_;
     const float center_y = (static_cast<float>(key.y) + 0.5f) * voxel_size_;
     const float center_z = (static_cast<float>(key.z) + 0.5f) * voxel_size_;
     const float dx = center_x - current_position.x;
     const float dy = center_y - current_position.y;
     const float dz = center_z - current_position.z;
-    return (dx * dx + dy * dy + dz * dz) > max_range_squared;
-  });
+    if ((dx * dx + dy * dy + dz * dz) > max_range_squared) {
+      it = v_map_.erase(it);
+    } else {
+      ++it;
+    }
+  }
 }
 }  // namespace slam_stack::odometry

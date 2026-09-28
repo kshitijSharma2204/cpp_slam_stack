@@ -28,9 +28,8 @@ struct DatasetPaths {
   std::filesystem::path oxts_root;             ///< Contains data/ and timestamps.txt
 };
 
-/// @class DataLoader
-/// @brief Loads a KITTI raw drive's Velodyne scans paired with scan-timing windows and
-/// OXTS frames, for use in deskewing.
+/// @brief Loads a KITTI raw drive's Velodyne scans, paired with their scan-timing
+/// windows and OXTS frames, so a deskew step can use them together.
 class DataLoader {
  public:
   /// @param paths Dataset root paths (configuration input).
@@ -43,10 +42,8 @@ class DataLoader {
   DataLoader& operator=(DataLoader&&) = default;
   ~DataLoader() = default;
 
-  /// @brief Parse and validate drive metadata.
-  /// @details Enumerates velodyne `.bin` files, parses the three raw timestamp files,
-  /// loads all OXTS frames, and validates that all four sources agree on count.
-  /// @return true if metadata was loaded successfully, false otherwise.
+  /// @brief Enumerates the scan files, parses timestamps and OXTS frames, and checks
+  /// that all four sources agree on count before this loader is considered ready.
   bool loadSequenceMetadata();
 
   /// @brief Number of scans available after a successful loadSequenceMetadata().
@@ -56,17 +53,16 @@ class DataLoader {
   /// @pre loadSequenceMetadata() must have been called successfully.
   const std::vector<slam_stack::data_types::ScanWindow>& windows() const noexcept;
 
-  /// @brief Load one scan, its scan-timing window, and its paired OXTS frame.
-  /// @pre loadSequenceMetadata() must have been called successfully.
-  /// @return LidarScan if index is valid and load succeeds, std::nullopt otherwise.
+  /// @brief Loads one scan with its timing window and OXTS frame, once
+  /// loadSequenceMetadata() has already succeeded.
   std::optional<slam_stack::data_types::LidarScan> loadScan(uint32_t index) const;
 
  private:
-  DatasetPaths paths_;
-  std::vector<std::filesystem::path> bin_paths_;
-  std::vector<slam_stack::data_types::ScanWindow> windows_;
-  std::vector<slam_stack::data_types::OxtsFrame> oxts_frames_;
-  bool metadata_loaded_{false};
+  DatasetPaths paths_;  ///< Configured root paths.
+  std::vector<std::filesystem::path> bin_paths_;  ///< Sorted per-scan .bin files.
+  std::vector<slam_stack::data_types::ScanWindow> windows_;  ///< Per-scan timing, scan order.
+  std::vector<slam_stack::data_types::OxtsFrame> oxts_frames_;  ///< Per-scan OXTS frames.
+  bool metadata_loaded_{false};  ///< Set by loadSequenceMetadata().
 };
 
 }  // namespace slam_stack::data_loader

@@ -30,16 +30,18 @@
 
 namespace {
 
+/// @brief Parsed command-line arguments for this binary.
 struct CliArgs {
-  std::filesystem::path config_path;
-  std::string sequence_id;
-  std::filesystem::path output_trajectory;
-  std::optional<std::filesystem::path> ground_truth_path;
-  std::optional<std::filesystem::path> calib_velo_to_cam_path;
-  std::size_t start_index{0};
-  std::size_t end_index{0};
+  std::filesystem::path config_path;                            ///< Dataset config JSON.
+  std::string sequence_id;                                      ///< Sequence id to look up.
+  std::filesystem::path output_trajectory;                      ///< Where to write poses.
+  std::optional<std::filesystem::path> ground_truth_path;       ///< Optional GT poses file.
+  std::optional<std::filesystem::path> calib_velo_to_cam_path;  ///< Optional calib file.
+  std::size_t start_index{0};  ///< First scan index to process.
+  std::size_t end_index{0};    ///< Last scan index, exclusive (0 = whole sequence).
 };
 
+/// @brief Prints this binary's flag usage to stderr.
 void printUsage(const char* program_name) {
   std::cerr << "Usage: " << program_name
             << " --config <dataset_config.json> --seq <id> --out <trajectory.txt>"
@@ -47,6 +49,7 @@ void printUsage(const char* program_name) {
                " [--start <index>] [--end <index>]\n";
 }
 
+/// @brief Parses argv into CliArgs; returns nullopt on any unknown flag or missing value.
 std::optional<CliArgs> parseArgs(int argc, char** argv) {
   CliArgs args;
   for (int i = 1; i < argc; ++i) {
@@ -119,9 +122,8 @@ int main(int argc, char** argv) {
 
   const slam_stack::pipeline::PipelineParams pipeline_params{64, args->start_index,
                                                               args->end_index};
-  // Odometry runs its own KISS-ICP double-downsampling (VoxelDownsample), so the
-  // preprocessor's downsampling filter is disabled here to avoid re-downsampling with
-  // different (centroid-based) semantics before Odometry ever sees the scan.
+  // We disable the preprocessor's own downsampling here, since Odometry already runs
+  // its own KISS-ICP double-downsampling with different, centroid-based semantics.
   const slam_stack::preprocessor::PreprocessorParams preprocessor_params{
       /*min_r=*/1.0f,
       /*max_r=*/slam_stack::odometry::kSensorMaxRange,
@@ -158,10 +160,8 @@ int main(int argc, char** argv) {
     return EXIT_SUCCESS;
   }
 
-  // Ground-truth poses are in the camera frame: world<-cam_k. Odometry's estimate is
-  // in the velodyne frame: world<-velo_k. Since world<-velo_k = (world<-cam_k) *
-  // (cam<-velo), i.e. velo_k's pose composed with the fixed velo->cam extrinsic,
-  // convert each ground-truth pose into the velodyne frame before comparing.
+  // Ground truth is in the camera frame but our estimate is in the velodyne frame, so
+  // we convert each ground-truth pose into the velodyne frame before comparing them.
   std::vector<Sophus::SE3d> ground_truth_velo;
   ground_truth_velo.reserve(ground_truth_cam->size());
   for (const auto& pose_cam : *ground_truth_cam) {

@@ -1,3 +1,14 @@
+/**
+ * @file PointUtils.hpp
+ * @author Kshitij Sharma
+ * @brief Small free functions for point distance and rigid-transform math.
+ * @version 0.1
+ * @date 2026-09-20
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <Eigen/Core>

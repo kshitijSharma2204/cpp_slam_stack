@@ -1,9 +1,21 @@
+/**
+ * @file VoxelMap.hpp
+ * @author Kshitij Sharma
+ * @brief Spatial hash grid of points, used for local nearest-neighbor ICP lookups.
+ * @version 0.1
+ * @date 2026-09-13
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <limits>
 #include <optional>
-#include <unordered_map>
 #include <vector>
+
+#include <tsl/robin_map.h>
 
 #include "kitti/DataTypes.hpp"
 #include "odometry/PointUtils.hpp"
@@ -11,16 +23,12 @@
 
 namespace slam_stack::odometry {
 
-/// @class VoxelMap
 /// @brief Spatial hash grid accumulating points bucketed by voxel, for fast local
 /// nearest-neighbor lookup during scan registration.
 class VoxelMap {
  public:
-  /// @param voxel_size Edge length of one cubic voxel, in meters.
-  /// @param max_range Voxels farther than this from the current pose estimate are
-  /// pruned by removeFarVoxels(); defaults to effectively unbounded (no pruning).
-  /// @param max_points_per_voxel A voxel already holding this many points is not
-  /// updated further by insert(); matches the paper's default of N_max = 20.
+  /// @brief Builds an empty map with the given voxel size, pruning range, and
+  /// per-voxel point cap (max_points_per_voxel defaults to the paper's N_max = 20).
   VoxelMap(float voxel_size, float max_range = std::numeric_limits<float>::max(),
            int max_points_per_voxel = 20);
 
@@ -30,15 +38,12 @@ class VoxelMap {
   VoxelMap& operator=(VoxelMap&&) = delete;
   ~VoxelMap() = default;
 
-  /// @brief Bucket every point into its voxel, growing the map. A voxel already
-  /// holding max_points_per_voxel points is left unchanged - further points routed
-  /// to it are dropped.
+  /// @brief Buckets every point into its voxel, dropping any past a voxel's
+  /// max_points_per_voxel cap instead of growing that bucket further.
   void insert(const std::vector<slam_stack::data_types::PointXYZ_I>& points);
 
-  /// @brief Find the closest already-inserted point within the query's voxel and its
-  /// 26 neighbors.
-  /// @return The closest point found, or std::nullopt if none exist in that local
-  /// neighborhood (e.g. an empty map, or genuinely unexplored territory).
+  /// @brief Finds the closest inserted point in the query's voxel and its 26
+  /// neighbors, or nullopt if that local neighborhood is empty.
   std::optional<slam_stack::data_types::PointXYZ_I> getNearestNeighbor(
       const slam_stack::data_types::PointXYZ_I& query_point);
 
@@ -47,11 +52,11 @@ class VoxelMap {
   void removeFarVoxels(const slam_stack::data_types::PointXYZ_I& current_position);
 
  private:
-  float voxel_size_{0.0};
-  float max_range_{0.0};
-  int max_points_per_voxel_{20};
-  std::unordered_map<VoxelKey, std::vector<slam_stack::data_types::PointXYZ_I>, VoxelKeyHash>
-      v_map_;
+  float voxel_size_{0.0};         ///< Edge length of one cubic voxel, in meters.
+  float max_range_{0.0};          ///< Pruning radius used by removeFarVoxels().
+  int max_points_per_voxel_{20};  ///< Cap on points held per voxel.
+  tsl::robin_map<VoxelKey, std::vector<slam_stack::data_types::PointXYZ_I>, VoxelKeyHash>
+      v_map_;  ///< Voxel address to its bucket of points.
 };
 
 }  // namespace slam_stack::odometry

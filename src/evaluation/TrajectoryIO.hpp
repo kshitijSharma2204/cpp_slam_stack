@@ -22,9 +22,8 @@ namespace slam_stack::evaluation {
 /// @brief Write poses to `path` in the KITTI pose-file format, one line per pose.
 void writeKittiPoses(const std::vector<Sophus::SE3d>& poses, const std::filesystem::path& path);
 
-/// @brief Parse a KITTI pose file into a sequence of poses.
-/// @return The parsed poses, or std::nullopt if the file could not be opened or any
-/// line does not contain exactly 12 numbers.
+/// @brief Parses a KITTI pose file, or returns nullopt if it can't be opened or any
+/// line doesn't have exactly 12 numbers.
 std::optional<std::vector<Sophus::SE3d>> loadKittiPoses(const std::filesystem::path& path);
 
 }  // namespace slam_stack::evaluation

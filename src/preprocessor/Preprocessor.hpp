@@ -29,11 +29,8 @@ class Preprocessor {
   Preprocessor(Preprocessor&&) = delete;
   Preprocessor& operator=(Preprocessor&&) = delete;
 
-  /// @brief Run the full filter chain on a scan.
-  /// @details Runs Invalid -> Range -> Downsample in order. Resets stats_ at the start of each
-  /// call.
-  /// @param scan Input scan. Taken by value - caller transfers ownership.
-  /// @return Filtered scan with surviving points.
+  /// @brief Runs the filters on scan in order (invalid, then range, then downsample)
+  /// and returns what survives, resetting stats_ for this call first.
   slam_stack::data_types::LidarScan preprocess(slam_stack::data_types::LidarScan scan) noexcept;
 
   /// @brief Return a snapshot of stats from the most recent preprocess() call.

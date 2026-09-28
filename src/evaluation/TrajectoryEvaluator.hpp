@@ -25,10 +25,8 @@ struct TrajectoryError {
   double mean_rotation_error_deg{0.0};     ///< Mean per-step rotation error, in degrees.
 };
 
-/// @brief Compare consecutive-frame relative motion between an estimated and a
-/// ground-truth trajectory. Both must already be expressed in the same frame and
-/// have equal length; use the shorter length's worth of poses from the front of each
-/// if they differ.
+/// @brief Compares consecutive-frame motion between the two trajectories, which must
+/// already share a frame; if their lengths differ, only the shorter one is used.
 TrajectoryError evaluateRelativePoseError(const std::vector<Sophus::SE3d>& estimated,
                                           const std::vector<Sophus::SE3d>& ground_truth);
 
