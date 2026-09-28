@@ -26,6 +26,9 @@ compile_commands.json
 # Logs
 *.log
 
+# Python
+scripts/__pycache__/
+
 # config paths for dataset
 src/config/dataset_config.json
 
