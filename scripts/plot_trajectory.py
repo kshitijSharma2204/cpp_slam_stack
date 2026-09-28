@@ -73,7 +73,7 @@ def load_calib_cam_from_velo(path: Path) -> np.ndarray:
     return transform
 
 
-def load_gt_translations_in_velo_frame(gt_path: Path, calib_path: Path) -> np.ndarray:
+def load_gt_poses_in_velo_frame(gt_path: Path, calib_path: Path) -> np.ndarray:
     """Convert KITTI ground-truth poses (camera frame) into the velodyne frame:
     world<-velo = world<-cam @ cam<-velo, same composition as run_odometry's own
     evaluation. That composition's "world" is still anchored to the ground-truth
@@ -81,13 +81,18 @@ def load_gt_translations_in_velo_frame(gt_path: Path, calib_path: Path) -> np.nd
     (the small extrinsic offset) rather than identity - whereas run_odometry always
     starts its own estimate at identity (Odometry.cpp: final_pose = Sophus::SE3d()).
     Left-multiplying by the inverse of the first pose re-anchors ground truth to
-    that same identity-at-frame-0 convention, so the two overlay correctly instead
-    of being offset/rotated by the camera<->velodyne extrinsic."""
+    that same identity-at-frame-0 convention, so it lines up with an estimated
+    trajectory instead of being offset/rotated by the camera<->velodyne extrinsic."""
     cam_from_velo = load_calib_cam_from_velo(calib_path)
     world_from_cam = load_pose_matrices(gt_path)
     world_from_velo = world_from_cam @ cam_from_velo
-    aligned = np.linalg.inv(world_from_velo[0]) @ world_from_velo
-    return aligned[:, :3, 3]
+    return np.linalg.inv(world_from_velo[0]) @ world_from_velo
+
+
+def load_gt_translations_in_velo_frame(gt_path: Path, calib_path: Path) -> np.ndarray:
+    """Translation-only convenience wrapper around load_gt_poses_in_velo_frame,
+    for callers that just want the top-down path rather than full poses."""
+    return load_gt_poses_in_velo_frame(gt_path, calib_path)[:, :3, 3]
 
 
 def parse_trajectory_arg(arg: str) -> tuple[Path, str]:
