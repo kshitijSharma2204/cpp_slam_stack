@@ -25,8 +25,10 @@
 
 namespace slam_stack::pipeline {
 
+/// @brief Runs each queued scan through preprocess -> deskew -> odometry.
 class Consumer {
  public:
+  /// @brief Construct with the shared queue/stats state and filter/odometry config.
   Consumer(BoundedQueue<data_types::LidarScan>& queue, std::mutex& stats_mutex,
            PipelineStats& stats, const preprocessor::PreprocessorParams& preprocessor_params,
            const odometry::OdometryParams& odometry_params);
@@ -37,34 +39,31 @@ class Consumer {
   Consumer& operator=(Consumer&&) = delete;
   ~Consumer() = default;
 
+  /// @brief Pop scans until the queue closes, processing each through the pipeline.
   void run();
 
-  /// @brief Estimated poses, one per processed scan, in processing order.
-  /// @pre Only safe to read once the consumer thread has finished (e.g. after
-  /// PipelineRunner::join()) - trajectory_ is written without locking during run().
+  /// @brief Estimated poses, in scan order; only safe to read once run() has finished,
+  /// since trajectory_ is written without locking while it runs.
   const std::vector<Sophus::SE3d>& trajectory() const;
 
-  /// @brief World-frame points added to the map by each processed scan, in
-  /// processing order (map_updates()[i] pairs with trajectory()[i]).
-  /// @pre Same precondition as trajectory().
+  /// @brief World-frame points each scan added to the map; same precondition as
+  /// trajectory(), and map_updates()[i] pairs with trajectory()[i].
   const std::vector<std::vector<data_types::PointXYZ_I>>& mapUpdates() const;
 
-  /// @brief Each scan's raw points in sensor-local frame, after preprocessing and
-  /// deskewing but before Odometry's own downsampling - preserves the Velodyne's
-  /// per-ring structure, unlike mapUpdates(). raw_scans()[i] pairs with trajectory()[i].
-  /// @pre Same precondition as trajectory().
+  /// @brief Each scan's raw sensor-local points, preserving the Velodyne's per-ring
+  /// structure that mapUpdates() discards; same precondition as trajectory().
   const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
 
  private:
-  BoundedQueue<data_types::LidarScan>& queue_;
-  std::mutex& stats_mutex_;
-  PipelineStats& stats_;
-  preprocessor::Preprocessor preprocessor_;
-  deskew::Deskew deskew_;
-  odometry::Odometry odometry_;
-  std::vector<Sophus::SE3d> trajectory_;
-  std::vector<std::vector<data_types::PointXYZ_I>> map_updates_;
-  std::vector<std::vector<data_types::PointXYZ_I>> raw_scans_;
+  BoundedQueue<data_types::LidarScan>& queue_;  ///< Shared handoff queue from Producer.
+  std::mutex& stats_mutex_;                     ///< Guards stats_, shared with Producer.
+  PipelineStats& stats_;                        ///< Shared instrumentation counters.
+  preprocessor::Preprocessor preprocessor_;     ///< Invalid/range/voxel filtering.
+  deskew::Deskew deskew_;                       ///< Motion-distortion correction.
+  odometry::Odometry odometry_;                 ///< Scan-to-map pose estimation.
+  std::vector<Sophus::SE3d> trajectory_;        ///< Estimated poses, in scan order.
+  std::vector<std::vector<data_types::PointXYZ_I>> map_updates_;  ///< Per-scan map insertions.
+  std::vector<std::vector<data_types::PointXYZ_I>> raw_scans_;    ///< Per-scan raw points.
 };
 
 }  // namespace slam_stack::pipeline

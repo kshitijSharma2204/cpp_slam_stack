@@ -19,11 +19,8 @@
 
 namespace slam_stack::kitti {
 
-/// @brief Load every OXTS frame for a raw drive.
-/// @param oxts_root Directory containing `data/*.txt` (one frame per file, sorted by
-/// filename) and `timestamps.txt` (one line per frame, same order).
-/// @return Frames in file order if the data-file count matches the timestamp count and
-/// every line parses successfully, std::nullopt otherwise.
+/// @brief Loads every OXTS frame under oxts_root, in file order, or returns nullopt if
+/// the data-file and timestamp counts disagree or any line fails to parse.
 std::optional<std::vector<slam_stack::data_types::OxtsFrame>> loadOxtsFrames(
     const std::filesystem::path& oxts_root);
 

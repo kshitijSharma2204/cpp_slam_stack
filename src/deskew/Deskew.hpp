@@ -1,3 +1,14 @@
+/**
+ * @file Deskew.hpp
+ * @author Kshitij Sharma
+ * @brief Corrects motion distortion within a raw Velodyne sweep using OXTS velocity.
+ * @version 0.1
+ * @date 2026-09-12
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <cstddef>
@@ -7,10 +18,8 @@
 
 namespace slam_stack::deskew {
 
-/// @class Deskew
-/// @brief Corrects motion distortion in a raw Velodyne sweep: each point is
-/// re-expressed as if the whole scan had been captured at window.trigger, using
-/// OXTS velocity integrated over each point's estimated capture time.
+/// @brief Re-expresses every point as if the whole sweep were captured at
+/// window.trigger, using OXTS velocity integrated over each point's capture time.
 class Deskew {
  public:
   /// @brief Deskew every point in the scan in place; a no-op if it has <= 1 point.

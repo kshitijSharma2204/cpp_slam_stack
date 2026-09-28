@@ -1,3 +1,14 @@
+/**
+ * @file VoxelDownsample.hpp
+ * @author Kshitij Sharma
+ * @brief Voxel-grid downsampling and KISS-ICP's fixed voxel-size constants.
+ * @version 0.1
+ * @date 2026-09-20
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <vector>
@@ -22,8 +33,10 @@ inline constexpr float kMapVoxelScale = 0.5f;
 /// [1.0, 2.0]. Value matches KISS-ICP's Table I default.
 inline constexpr float kRegistrationVoxelScale = 1.5f;
 
+/// @brief Keeps one point (the first seen) per occupied voxel of a fixed-size grid.
 class VoxelDownsample {
  public:
+  /// @brief Construct with the voxel edge length to downsample by.
   VoxelDownsample(float voxel_size);
 
   VoxelDownsample(const VoxelDownsample&) = delete;
@@ -32,10 +45,11 @@ class VoxelDownsample {
   VoxelDownsample& operator=(VoxelDownsample&&) = delete;
   ~VoxelDownsample() = default;
 
+  /// @brief Return one point per occupied voxel from the input points.
   std::vector<data_types::PointXYZ_I> downsample(
       const std::vector<slam_stack::data_types::PointXYZ_I>& points);
 
  private:
-  float voxel_size_{0.0};
+  float voxel_size_{0.0};  ///< Voxel edge length set at construction.
 };
 }  // namespace slam_stack::odometry

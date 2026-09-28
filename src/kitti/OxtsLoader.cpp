@@ -10,6 +10,7 @@ namespace slam_stack::kitti {
 
 namespace {
 
+/// @brief Parses one whitespace-separated OXTS data line into a frame.
 bool parseOxtsLine(const std::string& line, slam_stack::data_types::OxtsFrame& out) {
   std::istringstream iss(line);
   double navstat = 0;

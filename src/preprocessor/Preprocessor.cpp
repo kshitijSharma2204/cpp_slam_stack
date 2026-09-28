@@ -66,7 +66,7 @@ void Preprocessor::voxelDownsample(data_types::LidarScan& scan) {
   }
 
   const float inv = 1.0f / params_.voxel_size;
-  constexpr uint64_t mask = 0x1FFFFF;
+  constexpr uint64_t mask = 0x1FFFFF;  // 21 bits per axis, packed into one 64-bit key.
 
   auto voxelKey = [&](const data_types::PointXYZ_I& p) -> uint64_t {
     const int i = static_cast<int>(std::floor(p.x * inv));

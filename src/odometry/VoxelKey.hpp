@@ -1,3 +1,14 @@
+/**
+ * @file VoxelKey.hpp
+ * @author Kshitij Sharma
+ * @brief Discrete voxel-grid address type, its hash, and how to compute one.
+ * @version 0.1
+ * @date 2026-09-20
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <cmath>
@@ -11,18 +22,17 @@ namespace slam_stack::odometry {
 /// @struct VoxelKey
 /// @brief Discrete grid-cell address a point falls into, given some voxel size.
 struct VoxelKey {
-  int x{0};
-  int y{0};
-  int z{0};
+  int x{0};  ///< Voxel index along x.
+  int y{0};  ///< Voxel index along y.
+  int z{0};  ///< Voxel index along z.
 
   bool operator==(const VoxelKey& other) const {
     return x == other.x && y == other.y && z == other.z;
   }
 };
 
-/// @struct VoxelKeyHash
-/// @brief std::hash has no default specialization for a custom struct; combines the
-/// three integer fields into one hash so VoxelKey can key an unordered_map.
+/// @brief Combines VoxelKey's three ints into one hash, since std::hash has no
+/// specialization of its own for a custom struct.
 struct VoxelKeyHash {
   std::size_t operator()(const VoxelKey& key) const {
     std::size_t h = std::hash<int>{}(key.x);

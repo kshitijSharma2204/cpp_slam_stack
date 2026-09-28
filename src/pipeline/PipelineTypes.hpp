@@ -18,12 +18,13 @@ namespace slam_stack::pipeline {
 
 /// @brief Aggregated timing statistics for a pipeline stage.
 struct StageTimingStats {
-  std::size_t sample_count{0};
-  std::chrono::nanoseconds total{0};
-  std::chrono::nanoseconds min{0};
-  std::chrono::nanoseconds max{0};
+  std::size_t sample_count{0};        ///< Number of samples folded in.
+  std::chrono::nanoseconds total{0};  ///< Sum of all sample durations.
+  std::chrono::nanoseconds min{0};    ///< Smallest sample seen.
+  std::chrono::nanoseconds max{0};    ///< Largest sample seen.
 };
 
+/// @brief Folds one duration sample into running count/total/min/max.
 inline void update_stage_timing(StageTimingStats& stats, std::chrono::nanoseconds sample) {
   if (stats.sample_count == 0) {
     stats.min = sample;
@@ -42,31 +43,29 @@ inline void update_stage_timing(StageTimingStats& stats, std::chrono::nanosecond
 
 /// @brief Terminal status for a pipeline run.
 enum class PipelineStopReason {
-  kNotStarted,
-  kRunning,
-  kCompleted,
-  kStopRequested,
-  kMetadataLoadFailed,
-  kScanLoadFailed,
-  kException,
+  kNotStarted,          ///< start() has not been called yet.
+  kRunning,             ///< Producer/consumer threads are active.
+  kCompleted,           ///< Ran to the end of the sequence normally.
+  kStopRequested,       ///< request_stop() was called.
+  kMetadataLoadFailed,  ///< DataLoader::loadSequenceMetadata() failed.
+  kScanLoadFailed,      ///< A scan failed to load mid-run.
+  kException,           ///< A worker thread threw.
 };
 
 /// @brief Snapshot of pipeline counters and latency statistics.
 struct PipelineStats {
-  StageTimingStats load_latency{};
-  StageTimingStats queue_wait_latency{};
-  StageTimingStats process_latency{};
-  std::size_t processed_scans{0};
-  std::size_t load_failures{0};
-  PipelineStopReason stop_reason{PipelineStopReason::kNotStarted};
+  StageTimingStats load_latency{};        ///< Producer's per-scan load timing.
+  StageTimingStats queue_wait_latency{};  ///< Time spent waiting on the bounded queue.
+  StageTimingStats process_latency{};     ///< Consumer's per-scan processing timing.
+  std::size_t processed_scans{0};         ///< Scans fully processed so far.
+  std::size_t load_failures{0};           ///< Scans that failed to load.
+  PipelineStopReason stop_reason{PipelineStopReason::kNotStarted};  ///< Why the run stopped.
 };
 
 /// @brief Runtime configuration for PipelineRunner.
 struct PipelineParams {
-  /// @brief Construct pipeline parameters.
-  /// @param cap Capacity of the inter-stage bounded queue.
-  /// @param s_ind First scan index to process (inclusive).
-  /// @param e_ind Last scan boundary to process (exclusive). Use 0 to indicate end-of-sequence.
+  /// @brief Builds pipeline parameters from the queue capacity and scan index bounds
+  /// below (see their own comments for what each one means).
   PipelineParams(std::size_t cap, std::size_t s_ind, std::size_t e_ind)
       : capacity{cap}, start_index{s_ind}, end_index{e_ind} {}
 

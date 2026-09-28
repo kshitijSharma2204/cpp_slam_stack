@@ -32,10 +32,8 @@ namespace slam_stack::pipeline {
 /// @brief Coordinates producer/consumer execution for LiDAR replay.
 class PipelineRunner {
  public:
-  /// @brief Construct a pipeline runner.
-  /// @param loader Data source used to load scans by index.
-  /// @param clock Replay clock used for timestamp-aligned playback.
-  /// @param param Pipeline configuration (queue capacity and index bounds).
+  /// @brief Builds a runner over this loader and clock, with the given pipeline,
+  /// preprocessor, and odometry configuration.
   explicit PipelineRunner(slam_stack::data_loader::DataLoader& loader,
                           slam_stack::replay::ReplayClock& clock, PipelineParams pipeline_params,
                           const preprocessor::PreprocessorParams& preprocessor_params,
@@ -62,15 +60,12 @@ class PipelineRunner {
   /// @pre Only safe to call after join() has returned.
   const std::vector<Sophus::SE3d>& trajectory() const;
 
-  /// @brief World-frame points added to the map by each processed scan, in
-  /// processing order (mapUpdates()[i] pairs with trajectory()[i]).
-  /// @pre Only safe to call after join() has returned.
+  /// @brief World-frame points each scan added to the map, only safe to call once
+  /// join() has returned; mapUpdates()[i] pairs with trajectory()[i].
   const std::vector<std::vector<data_types::PointXYZ_I>>& mapUpdates() const;
 
-  /// @brief Each scan's raw points in sensor-local frame, after preprocessing and
-  /// deskewing but before Odometry's own downsampling (rawScans()[i] pairs with
-  /// trajectory()[i]).
-  /// @pre Only safe to call after join() has returned.
+  /// @brief Each scan's raw sensor-local points, after filtering and deskewing but
+  /// before Odometry's own downsampling; only safe to call once join() has returned.
   const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
 
   /// @brief Ensures the pipeline is stopped and resources are released.
@@ -85,8 +80,8 @@ class PipelineRunner {
   mutable std::mutex stats_mutex_;  ///< Protects metrics updated by producer and consumer threads.
   PipelineStats stats_;             ///< Current instrumentation snapshot.
 
-  Producer producer_;
-  Consumer consumer_;
+  Producer producer_;  ///< Loads scans and pushes them onto q_.
+  Consumer consumer_;  ///< Pops scans from q_ and runs the odometry pipeline on them.
 
   std::thread producer_thread_;  ///< Background producer worker thread.
   std::thread consumer_thread_;  ///< Background consumer worker thread.

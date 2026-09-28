@@ -46,9 +46,8 @@ std::optional<std::vector<Sophus::SE3d>> loadKittiPoses(const std::filesystem::p
         values[9], values[10];
     const Eigen::Vector3d translation{values[3], values[7], values[11]};
 
-    // Build via a normalized quaternion rather than SE3d's direct rotation-matrix
-    // constructor: that constructor asserts strict orthogonality, which text-truncated
-    // KITTI pose values can occasionally miss by a hair.
+    // We build this via a normalized quaternion, since SE3d's rotation-matrix
+    // constructor asserts strict orthogonality that truncated text values can just miss.
     Eigen::Quaterniond quaternion(rotation);
     quaternion.normalize();
     poses.emplace_back(quaternion, translation);

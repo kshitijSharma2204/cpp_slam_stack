@@ -38,12 +38,8 @@ class ReplayScheduler {
   /// @brief should stop
   using ShouldStopFn = std::function<bool()>;
 
-  /// @brief
-  /// @param timestamps dataset timestamps for each index
-  /// @param clock replay clock used to query current replay time
-  /// @param load_fn callback to load item i. Returns false on failure (scheduler should stop/fail).
-  /// @param emit_fn callback invoked after successful load when item i is due.
-  /// @param wait_fn callback used to wait for remaining time until next target.
+  /// @brief Builds a scheduler over these per-index timestamps, calling load_fn then
+  /// emit_fn when each index comes due, and wait_fn to sleep until then.
   ReplayScheduler(const std::vector<ns>& timestamps, ReplayClock& clock, LoadFn load_fn,
                   EmitFn emit_fn, WaitFn wait_fn, ShouldStopFn should_stop_fn = {});
 
@@ -54,24 +50,24 @@ class ReplayScheduler {
 
   ~ReplayScheduler() = default;
 
-  /// @brief blocking replay loop. Emits from start index to end index.
-  /// @param start_index
-  /// @param end_index
+  /// @brief Blocks while replaying from start_index up to (but not including) end_index.
   void run(std::size_t start_index = 0, std::size_t end_index = 0);
 
-  /// @ brief Configure the maximum sleep time
+  /// @brief Configure the maximum sleep time.
   void set_wait_time(ns q) noexcept;
 
  private:
+  /// @brief Target replay time for index idx, relative to the first timestamp.
   ns target_time_rel_(std::size_t idx) const;
-  const std::vector<ns>& timestamps_;
-  ReplayClock& clock_;
 
-  LoadFn load_fn_;
-  EmitFn emit_fn_;
-  WaitFn wait_fn_;
-  ShouldStopFn should_stop_fn_;
+  const std::vector<ns>& timestamps_;  ///< Dataset timestamps for each index.
+  ReplayClock& clock_;                 ///< Clock queried for current replay time.
 
-  ns wait_time_;
+  LoadFn load_fn_;                ///< Loads the item at an index.
+  EmitFn emit_fn_;                ///< Emits a loaded item downstream.
+  WaitFn wait_fn_;                ///< Sleeps for a given duration.
+  ShouldStopFn should_stop_fn_;   ///< Optional early-exit check.
+
+  ns wait_time_;  ///< Max slice slept per wait_fn_ call, for should_stop_fn_ responsiveness.
 };
 }  // namespace slam_stack::replay

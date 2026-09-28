@@ -1,3 +1,14 @@
+/**
+ * @file Odometry.hpp
+ * @author Kshitij Sharma
+ * @brief KISS-ICP-style scan-to-map LiDAR odometry: downsample, register, insert.
+ * @version 0.1
+ * @date 2026-09-20
+ *
+ * @copyright Copyright (c) 2026
+ *
+ */
+
 #pragma once
 
 #include <vector>
@@ -17,8 +28,11 @@ struct OdometryParams {
   float min_threshold;  ///< AdaptiveThreshold's minimum correspondence distance.
 };
 
+/// @brief Estimates sensor pose scan by scan via point-to-map ICP, growing its own
+/// VoxelMap as it goes.
 class Odometry {
  public:
+  /// @brief Construct with the base voxel size, sensor max range, and ICP threshold floor.
   Odometry(float voxel_size, float max_range, float min_threshold);
 
   Odometry(const Odometry&) = delete;
@@ -28,6 +42,8 @@ class Odometry {
 
   ~Odometry() = default;
 
+  /// @brief Register one scan against the map, update the pose estimate, and insert
+  /// the scan's points into the map.
   void processScan(slam_stack::data_types::LidarScan scan);
 
   /// @brief The most recently estimated sensor pose in the map/world frame.
@@ -38,15 +54,15 @@ class Odometry {
   const std::vector<slam_stack::data_types::PointXYZ_I>& getLastMapPoints() const;
 
  private:
-  VoxelMap map_;
-  AdaptiveThreshold threshold_;
-  VoxelDownsample map_downsampler_;
-  VoxelDownsample registration_downsampler_;
-  float max_range_{0.0};
+  VoxelMap map_;                              ///< Accumulated map, registered against each scan.
+  AdaptiveThreshold threshold_;               ///< Running ICP correspondence threshold.
+  VoxelDownsample map_downsampler_;           ///< Downsamples scans before map insertion.
+  VoxelDownsample registration_downsampler_;  ///< Further downsamples for registration.
+  float max_range_{0.0};                      ///< Sensor max range, for map pruning.
 
-  Sophus::SE3d last_pose_;
-  Sophus::SE3d second_last_pose_;
-  int scan_count_{0};
-  std::vector<slam_stack::data_types::PointXYZ_I> last_map_points_;
+  Sophus::SE3d last_pose_;         ///< Most recent estimated pose.
+  Sophus::SE3d second_last_pose_;  ///< Prior pose, for constant-velocity prediction.
+  int scan_count_{0};              ///< Number of processScan() calls so far.
+  std::vector<slam_stack::data_types::PointXYZ_I> last_map_points_;  ///< Last scan's map points.
 };
 }  // namespace slam_stack::odometry

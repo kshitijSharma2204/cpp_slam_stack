@@ -25,18 +25,12 @@ class BoundedQueue {
   /// @param capacity Maximum number of items that can be stored at once.
   explicit BoundedQueue(std::size_t capacity);
 
-  /// @brief Push an item into the queue.
-  /// @details If the queue is full, this call may block until space is available or the queue
-  /// is closed.
-  /// @param item Item to enqueue.
-  /// @return true if the item was pushed, false if the queue was closed.
+  /// @brief Pushes item, blocking while full, and returns false if the queue closed
+  /// before there was room.
   bool push(T item);
 
-  /// @brief Pop one item from the queue.
-  /// @details If the queue is empty, this call may block until an item is available or the queue
-  /// is closed.
-  /// @param out Output reference that receives the popped item on success.
-  /// @return true if an item was popped, false if the queue is closed and empty.
+  /// @brief Pops one item into out, blocking while empty, and returns false if the
+  /// queue is closed and stays empty.
   bool pop(T& out);
 
   /// @brief Close the queue.
