@@ -33,7 +33,10 @@ jobs:
             libxi-dev \
             libxrandr-dev \
             libxinerama-dev \
-            libxcursor-dev
+            libxcursor-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libwayland-bin
 
       - name: Build and test (debug, ubsan, asan)
         run: ./scripts/ci.sh
