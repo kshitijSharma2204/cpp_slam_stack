@@ -80,9 +80,8 @@ struct CliArgs {
   double z_upper_m{std::numeric_limits<double>::max()};
   double point_size{5.0};      // Open3D's own POINT_SIZE_DEFAULT, so unset means unchanged.
   bool map_flat_color{false};  // opt out of accumulated-map mode's default height colormap
-  bool chase_mode{false};      // camera at the ego position, facing the direction of travel
   bool angle_mode{false};      // elevated 3/4 view: behind and above, tilted down
-  double tilt_deg{35.0};       // --angle's elevation: 0 = level with --chase, 90 = --topdown
+  double tilt_deg{35.0};       // --angle's elevation: 0 = eye-level behind the vehicle, 90 = --topdown
 };
 
 void printUsage(const char* program_name) {
@@ -130,15 +129,13 @@ void printUsage(const char* program_name) {
       << "  --z-ul <meters>     Upper Z cutoff (default: unbounded)\n\n"
       << "Rendering:\n"
       << "  --point-size <n>    GL point size (default: 5, Open3D's own default)\n\n"
-      << "Camera (mutually exclusive; precedence --topdown > --chase > --angle):\n"
+      << "Camera (mutually exclusive; precedence --topdown > --angle):\n"
       << "  --topdown           Lock the camera directly above the vehicle, looking down\n"
-      << "  --chase             Camera at the ego position, facing the direction of\n"
-      << "                      travel (computed from consecutive estimated poses) -\n"
-      << "                      \"riding in the car\" rather than a bird's-eye view\n"
       << "  --angle             Elevated 3/4 view: behind and above the vehicle, tilted\n"
-      << "                      down toward it - between --chase and --topdown\n"
-      << "  --tilt-deg <0-90>   --angle's elevation angle; 0 is level with --chase, 90\n"
-      << "                      is straight down like --topdown (default: 35)\n"
+      << "                      down toward it, facing the direction of travel\n"
+      << "                      (computed from consecutive estimated poses)\n"
+      << "  --tilt-deg <0-90>   --angle's elevation angle; 0 is eye-level behind the\n"
+      << "                      vehicle, 90 is straight down like --topdown (default: 35)\n"
       << "  --zoom <0.02-2.0>   Camera distance for any mode above; smaller = closer\n"
       << "                      (default: 0.3)\n\n"
       << "  --help, -h          Show this message and exit\n";
@@ -252,8 +249,6 @@ std::optional<CliArgs> parseArgs(int argc, char** argv) {
       args.raw_range_upper_m = std::stod(*value);
     } else if (flag == "--topdown") {
       args.topdown_mode = true;
-    } else if (flag == "--chase") {
-      args.chase_mode = true;
     } else if (flag == "--angle") {
       args.angle_mode = true;
     } else if (flag == "--tilt-deg") {
@@ -577,17 +572,17 @@ int main(int argc, char** argv) {
     return delta.norm() < 1e-6 ? Eigen::Vector3d(1.0, 0.0, 0.0) : delta.normalized();
   };
 
-  // For --angle: blends --chase's horizontal "behind" direction with --topdown's
-  // straight-up direction, by tilt_deg. 0 degrees reduces to -forward (chase); 90
-  // degrees reduces to world-up (topdown) - see the front_ derivation comments below.
+  // For --angle: blends a horizontal "behind" direction with --topdown's straight-up
+  // direction, by tilt_deg. 0 degrees reduces to -forward (eye-level behind the
+  // vehicle); 90 degrees reduces to world-up (topdown) - see the front_ derivation
+  // comments below.
   const double tilt_rad = args->tilt_deg * std::numbers::pi / 180.0;
   auto computeAngledFront = [&](std::size_t i) -> Eigen::Vector3d {
     const Eigen::Vector3d world_up(0.0, 0.0, 1.0);
     return (-computeForward(i) * std::cos(tilt_rad) + world_up * std::sin(tilt_rad)).normalized();
   };
 
-  const bool chase_mode = args->chase_mode && !args->topdown_mode;
-  const bool angle_mode = args->angle_mode && !args->topdown_mode && !args->chase_mode;
+  const bool angle_mode = args->angle_mode && !args->topdown_mode;
   if (args->topdown_mode) {
     // front_ points from the lookat point toward the camera eye (verified against
     // Open3D's ViewControl.cpp: eye_ = lookat_ + front_ * distance_), so (0,0,1) places
@@ -596,17 +591,6 @@ int main(int argc, char** argv) {
     auto& view = visualizer.GetViewControl();
     view.SetFront(Eigen::Vector3d(0.0, 0.0, 1.0));
     view.SetUp(Eigen::Vector3d(1.0, 0.0, 0.0));
-    view.SetLookat(trajectory[0].translation());
-    view.SetZoom(args->zoom_level);
-  } else if (chase_mode) {
-    // front_ points from lookat toward the eye, so -forward places the eye behind the
-    // vehicle relative to its direction of travel, looking toward (and beyond) it - a
-    // chase-cam view "riding in the car" rather than a fixed in-cabin viewpoint, which
-    // Open3D's zoom-driven distance model isn't set up to place at literally zero
-    // distance from a point cloud it's also trying to fit in frame.
-    auto& view = visualizer.GetViewControl();
-    view.SetFront(-computeForward(0));
-    view.SetUp(Eigen::Vector3d(0.0, 0.0, 1.0));
     view.SetLookat(trajectory[0].translation());
     view.SetZoom(args->zoom_level);
   } else if (angle_mode) {
@@ -674,12 +658,6 @@ int main(int argc, char** argv) {
       // unlike ResetViewPoint(), and this keeps the locked top-down orientation/zoom
       // instead of resetting them to fit the whole scene.
       visualizer.GetViewControl().SetLookat(position);
-    } else if (chase_mode) {
-      // Direction of travel changes as the vehicle turns, so the chase camera needs
-      // SetFront() updated every frame too, not just SetLookat() - both are cheap.
-      auto& view = visualizer.GetViewControl();
-      view.SetFront(-computeForward(i));
-      view.SetLookat(position);
     } else if (angle_mode) {
       auto& view = visualizer.GetViewControl();
       view.SetFront(computeAngledFront(i));
@@ -696,7 +674,7 @@ int main(int argc, char** argv) {
     std::this_thread::sleep_for(std::chrono::milliseconds(args->frame_delay_ms));
   }
 
-  if (!args->topdown_mode && !chase_mode && !angle_mode) {
+  if (!args->topdown_mode && !angle_mode) {
     visualizer.ResetViewPoint(true);
   }
   std::cout << "Playback complete. Close the window to exit.\n";
