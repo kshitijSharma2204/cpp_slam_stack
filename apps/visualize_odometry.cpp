@@ -44,44 +44,27 @@ enum class RenderMode {
   kDenseMap,        ///< raw_scans_ accumulated across frames, own voxel cap.
 };
 
+/// @brief Parsed command-line arguments for this binary.
 struct CliArgs {
-  std::filesystem::path config_path;
-  std::string sequence_id;
-  std::size_t start_index{0};
-  std::size_t end_index{0};
-  int frame_delay_ms{30};
-  bool raw_scan_mode{false};
-  bool dense_map_mode{false};
-  // Visualization-only density cap for dense-map mode, deliberately decoupled from
-  // KISS-ICP's own registration voxel size (kBaseVoxelSize * kMapVoxelScale) - the
-  // whole point of this mode is to keep far more raw detail than the computational
-  // map needs, so it should never silently inherit that coarser resolution.
-  double dense_voxel_size_m{0.15};
-  // nullopt = unbounded (keep the whole map/dense-map, current default behavior). When
-  // set, only the last N scans' worth of points stay displayed - a sliding window, not
-  // a density cap; older scans are dropped outright rather than downsampled away. Has
-  // no effect in raw-scan mode, which already shows only one scan at a time. Raw CLI
-  // string, not yet resolved: accepts either an absolute count ("250") or a percentage
-  // of however many scans this run actually processes ("50%") - resolution happens in
-  // main() once that count is known, and either form is clamped to it, so asking for
-  // more history than the run has (e.g. 500 on a 300-scan run) just keeps everything.
-  std::optional<std::string> history_arg;
-  // nullopt = not explicitly passed; resolved per-mode in main() since the sensible
-  // default differs: raw-scan mode defaults to a 20-50m ring, the other two modes to
-  // unbounded (otherwise they'd default to a sparse "donut" around the trajectory
-  // instead of the full accumulated scene).
-  std::optional<double> raw_range_lower_m;
-  std::optional<double> raw_range_upper_m;
-  bool topdown_mode{false};
-  double zoom_level{0.3};
-  // Unbounded by default (no filtering) so existing invocations keep working unchanged
-  // unless these are explicitly passed.
-  double z_lower_m{-std::numeric_limits<double>::max()};
-  double z_upper_m{std::numeric_limits<double>::max()};
-  double point_size{5.0};      // Open3D's own POINT_SIZE_DEFAULT, so unset means unchanged.
-  bool map_flat_color{false};  // opt out of accumulated-map mode's default height colormap
-  bool angle_mode{false};      // elevated 3/4 view: behind and above, tilted down
-  double tilt_deg{35.0};       // --angle's elevation: 0 = eye-level behind the vehicle, 90 = --topdown
+  std::filesystem::path config_path;  ///< Dataset config JSON.
+  std::string sequence_id;            ///< Sequence id to look up.
+  std::size_t start_index{0};         ///< First scan index to process.
+  std::size_t end_index{0};           ///< Last scan index, exclusive (0 = whole sequence).
+  int frame_delay_ms{30};             ///< Delay between rendered frames, in ms.
+  bool raw_scan_mode{false};          ///< --raw-scan render mode.
+  bool dense_map_mode{false};         ///< --dense-map render mode.
+  double dense_voxel_size_m{0.15};    ///< Visualization-only voxel cap for dense-map mode.
+  std::optional<std::string> history_arg;   ///< Raw --history value ("n" or "p%"); see main().
+  std::optional<double> raw_range_lower_m;  ///< Distance-from-ego lower cutoff, per-mode default.
+  std::optional<double> raw_range_upper_m;  ///< Distance-from-ego upper cutoff, per-mode default.
+  bool topdown_mode{false};                 ///< Locked overhead camera.
+  double zoom_level{0.3};                   ///< Camera distance for topdown/angle modes.
+  double z_lower_m{-std::numeric_limits<double>::max()};  ///< Height filter lower cutoff.
+  double z_upper_m{std::numeric_limits<double>::max()};   ///< Height filter upper cutoff.
+  double point_size{5.0};      ///< Open3D GL point size.
+  bool map_flat_color{false};  ///< Opt out of the accumulated-map height colormap.
+  bool angle_mode{false};      ///< Elevated 3/4 camera view.
+  double tilt_deg{35.0};       ///< --angle's elevation angle, in degrees.
 };
 
 void printUsage(const char* program_name) {
@@ -161,25 +144,23 @@ void printProgress(std::size_t current, std::size_t total,
             << "%) " << rate << " scans/s, ETA " << static_cast<int>(eta_s) << "s   " << std::flush;
 }
 
-/// @brief Map t in [0, 1] to a blue -> cyan -> green -> yellow -> red gradient (a
-/// simple "jet"-style colormap).
-Eigen::Vector3d jetColormap(double t) {
+/// @brief Google's "turbo" colormap polynomial approximation (public domain), chosen
+/// over jet for being perceptually uniform rather than red-heavy at the high end.
+Eigen::Vector3d turboColormap(double t) {
   t = std::clamp(t, 0.0, 1.0);
+  const double t2 = t * t;
+  const double t3 = t2 * t;
+  const double t4 = t3 * t;
+  const double t5 = t4 * t;
 
-  if (t < 0.25) {
-    const double s = t / 0.25;
-    return {0.0, s, 1.0};
-  }
-  if (t < 0.5) {
-    const double s = (t - 0.25) / 0.25;
-    return {0.0, 1.0, 1.0 - s};
-  }
-  if (t < 0.75) {
-    const double s = (t - 0.5) / 0.25;
-    return {s, 1.0, 0.0};
-  }
-  const double s = (t - 0.75) / 0.25;
-  return {1.0, 1.0 - s, 0.0};
+  const double r = 0.13572138 + 4.61539260 * t - 42.66032258 * t2 + 132.13108234 * t3 -
+                  152.94239396 * t4 + 59.28637943 * t5;
+  const double g = 0.09140261 + 2.19418839 * t + 4.84296658 * t2 - 14.18503333 * t3 +
+                  4.27729857 * t4 + 2.82956604 * t5;
+  const double b = 0.10667330 + 12.64194608 * t - 60.58204836 * t2 + 110.36276771 * t3 -
+                  89.90310912 * t4 + 27.34824973 * t5;
+
+  return {std::clamp(r, 0.0, 1.0), std::clamp(g, 0.0, 1.0), std::clamp(b, 0.0, 1.0)};
 }
 
 /// @brief Color by continuous distance-from-ego, normalized against
@@ -187,7 +168,7 @@ Eigen::Vector3d jetColormap(double t) {
 Eigen::Vector3d rangeToColor(double range, double range_lower, double range_upper) {
   const double t =
       range_upper > range_lower ? (range - range_lower) / (range_upper - range_lower) : 0.0;
-  return jetColormap(t);
+  return turboColormap(t);
 }
 
 std::optional<CliArgs> parseArgs(int argc, char** argv) {
@@ -356,10 +337,8 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
-  // Resolve --history now that the actual scan count is known: a trailing '%' means
-  // percentage-of-total, otherwise it's an absolute scan count. Either way, clamp to
-  // the real count so asking for more history than exists (e.g. 500 on a 300-scan run)
-  // just keeps everything instead of silently doing nothing or erroring.
+  // We resolve --history here: a trailing '%' means a percentage of the total, and
+  // otherwise it's an absolute count. Either way we clamp it to the real scan count.
   std::size_t history_limit = 0;
   if (args->history_arg) {
     const std::string& raw = *args->history_arg;
@@ -388,7 +367,9 @@ int main(int argc, char** argv) {
   visualizer.GetRenderOption().point_size_ = args->point_size;
 
   const Eigen::Vector3d kMapColor{0.95, 0.95, 0.95};  // obstacles: white on gray freespace
-  const Eigen::Vector3d kTrajectoryColor{0.85, 0.1, 0.1};
+  // We use white here instead of a hue from turboColormap()'s own range, so the
+  // trajectory line never blends into map points that happen to sit at a similar height.
+  const Eigen::Vector3d kTrajectoryColor{1.0, 1.0, 1.0};
   const double range_lower = args->raw_range_lower_m.value_or(raw_mode ? 20.0 : 0.0);
   const double range_upper =
       args->raw_range_upper_m.value_or(raw_mode ? 50.0 : std::numeric_limits<double>::max());
@@ -397,12 +378,8 @@ int main(int argc, char** argv) {
   const double z_lower = args->z_lower_m;
   const double z_upper = args->z_upper_m;
 
-  // Accumulated-map mode's default height colormap: 2nd/98th percentile of every
-  // map_updates_ Z value, computed once upfront (not per-frame) so the color scale is
-  // consistent across the whole run regardless of --history windowing later. Percentile
-  // rather than true min/max for the same reason as the raw-scan range filter's
-  // percentile-based bounds used earlier: a handful of outlier-height points would
-  // otherwise stretch the range so far that most points compress into one color band.
+  // We compute the height colormap's bounds once upfront, from the 2nd and 98th
+  // percentile of every map_updates_ Z value, so the scale stays consistent throughout.
   const bool map_colormap = (mode == RenderMode::kAccumulatedMap) && !args->map_flat_color;
   double map_z_lower = 0.0;
   double map_z_upper = 1.0;
@@ -423,9 +400,8 @@ int main(int argc, char** argv) {
   auto map_cloud = std::make_shared<open3d::geometry::PointCloud>();
   auto trajectory_line = std::make_shared<open3d::geometry::LineSet>();
 
-  // Sliding-window history (map/dense-map modes, when --history is set): one batch per
-  // scan, oldest dropped outright once the window is full - a hard cutoff by scan, not
-  // a density reduction, so it stays independent of the voxel-cap safety valve below.
+  // These hold one batch of points per scan for the --history sliding window, and we
+  // drop the oldest batch once the window is full, as a hard cutoff by scan count.
   std::deque<std::vector<Eigen::Vector3d>> history_points;
   std::deque<std::vector<Eigen::Vector3d>> history_colors;
 
@@ -440,9 +416,8 @@ int main(int argc, char** argv) {
     }
   };
 
-  // Adds one scan's already-filtered/colored points either straight onto map_cloud
-  // (history_limit == 0, today's unbounded-accumulation behavior) or through the
-  // sliding window above.
+  // This adds one scan's points straight onto map_cloud when history_limit is 0, or
+  // routes them through the sliding window above otherwise.
   auto addScanBatch = [&](std::vector<Eigen::Vector3d> points,
                           std::vector<Eigen::Vector3d> colors) {
     if (history_limit == 0) {
@@ -459,10 +434,8 @@ int main(int argc, char** argv) {
     rebuildMapCloudFromHistory();
   };
 
-  // In raw-scan mode, replace map_cloud's contents each frame with just that scan's
-  // raw points within [range_lower, range_upper] of the sensor (transformed into world
-  // frame at the current pose) - this reveals the Velodyne's per-ring "concentric
-  // circle" structure, which the accumulated/downsampled map deliberately discards.
+  // This replaces map_cloud each frame with just that scan's raw points, which is
+  // what reveals the Velodyne's per-ring pattern that the accumulated map discards.
   auto setRawScanFrame = [&](std::size_t i) {
     map_cloud->points_.clear();
     map_cloud->colors_.clear();
@@ -483,11 +456,8 @@ int main(int argc, char** argv) {
     }
   };
 
-  // Dense-map mode: same filtering/coloring as raw-scan mode above, but ACCUMULATES
-  // (via addScanBatch, so --history applies) instead of replacing each frame - built
-  // from raw_scans_ (near-raw, pre-KISS-ICP-downsample points) rather than
-  // map_updates_, so density is governed entirely by args->dense_voxel_size_m,
-  // independent of KISS-ICP's own (coarser) registration voxel size.
+  // This applies the same filtering as raw-scan mode, but accumulates the points
+  // through addScanBatch instead of replacing them, so --history applies here too.
   auto appendDenseScanPoints = [&](std::size_t i) {
     std::vector<Eigen::Vector3d> batch_points;
     std::vector<Eigen::Vector3d> batch_colors;
@@ -508,11 +478,8 @@ int main(int argc, char** argv) {
     addScanBatch(std::move(batch_points), std::move(batch_colors));
   };
 
-  // Adds one map-mode scan's points, applying the same height and distance-from-ego
-  // filters as raw-scan mode (--history applies here too, via addScanBatch). Points
-  // here are already in world frame (unlike raw-scan mode's sensor-local points), so
-  // "distance from ego" is measured against that scan's own ego position, not a fixed
-  // origin.
+  // These points are already in world frame, so we measure distance-from-ego against
+  // that scan's own ego position instead of a fixed origin.
   auto appendMapPoints = [&](const std::vector<slam_stack::data_types::PointXYZ_I>& points,
                              const Eigen::Vector3d& ego_position) {
     std::vector<Eigen::Vector3d> batch_points;
@@ -533,9 +500,8 @@ int main(int argc, char** argv) {
     addScanBatch(std::move(batch_points), std::move(batch_colors));
   };
 
-  // Seed both geometries with the first scan's data before AddGeometry(): adding an
-  // empty PointCloud/LineSet triggers Open3D warnings and can leave the LineSet shader
-  // permanently unbound, so frame 0 is applied here rather than inside the loop below.
+  // We seed both geometries with data before calling AddGeometry(), because adding an
+  // empty PointCloud or LineSet can leave the LineSet shader permanently unbound.
   if (raw_mode) {
     setRawScanFrame(0);
   } else if (dense_mode) {
@@ -545,9 +511,8 @@ int main(int argc, char** argv) {
   }
   trajectory_line->points_.push_back(trajectory[0].translation());
 
-  // A height/range filter can leave frame 0 with zero surviving points, so map_cloud's
-  // AddGeometry() is deferred until it actually has something - the same
-  // empty-geometry issue seeding above avoids, just reachable a different way now.
+  // A height or range filter can leave frame 0 with no surviving points, so we defer
+  // calling AddGeometry() for the map until it actually has something to show.
   bool map_added = false;
   if (!map_cloud->points_.empty()) {
     visualizer.AddGeometry(map_cloud);
@@ -556,14 +521,8 @@ int main(int argc, char** argv) {
   visualizer.AddGeometry(trajectory_line);
   visualizer.ResetViewPoint(true);
 
-  // Direction of travel at frame i, from estimated pose positions rather than assuming
-  // which local sensor axis is "forward" - works regardless of that convention, and the
-  // whole trajectory is already known so looking ahead/behind is free. Uses a +-10-frame
-  // window (~2s at KITTI's 10Hz), not just consecutive frames: scans are only ~0.1s
-  // apart, so a single-step delta is a small vector, and per-scan pose noise (real, even
-  // with correct registration) turns into large *angular* swings once that short vector
-  // is normalized - that's what was causing the camera to visibly shake. Averaging over
-  // a longer baseline keeps real turns but damps that per-frame jitter.
+  // This estimates the direction of travel at frame i by averaging over a +-20-frame
+  // window instead of consecutive frames, which damps per-frame pose-noise jitter.
   auto computeForward = [&](std::size_t i) -> Eigen::Vector3d {
     constexpr std::size_t kSmoothingWindow = 20;
     const std::size_t lo = (i > kSmoothingWindow) ? i - kSmoothingWindow : 0;
@@ -572,10 +531,8 @@ int main(int argc, char** argv) {
     return delta.norm() < 1e-6 ? Eigen::Vector3d(1.0, 0.0, 0.0) : delta.normalized();
   };
 
-  // For --angle: blends a horizontal "behind" direction with --topdown's straight-up
-  // direction, by tilt_deg. 0 degrees reduces to -forward (eye-level behind the
-  // vehicle); 90 degrees reduces to world-up (topdown) - see the front_ derivation
-  // comments below.
+  // For --angle, we blend a horizontal "behind" direction with --topdown's straight-up
+  // direction by tilt_deg, so 0 degrees is eye-level and 90 degrees is straight down.
   const double tilt_rad = args->tilt_deg * std::numbers::pi / 180.0;
   auto computeAngledFront = [&](std::size_t i) -> Eigen::Vector3d {
     const Eigen::Vector3d world_up(0.0, 0.0, 1.0);
@@ -584,10 +541,8 @@ int main(int argc, char** argv) {
 
   const bool angle_mode = args->angle_mode && !args->topdown_mode;
   if (args->topdown_mode) {
-    // front_ points from the lookat point toward the camera eye (verified against
-    // Open3D's ViewControl.cpp: eye_ = lookat_ + front_ * distance_), so (0,0,1) places
-    // the camera directly above, looking straight down. zoom_ is proportional to camera
-    // distance (smaller = closer), clamped to Open3D's [0.02, 2.0] range.
+    // Open3D's front_ points from the lookat point toward the camera eye, so setting
+    // it to (0,0,1) places the camera directly above, looking straight down.
     auto& view = visualizer.GetViewControl();
     view.SetFront(Eigen::Vector3d(0.0, 0.0, 1.0));
     view.SetUp(Eigen::Vector3d(1.0, 0.0, 0.0));
@@ -602,17 +557,11 @@ int main(int argc, char** argv) {
   }
 
   constexpr std::size_t kRefitEveryNFrames = 20;
-  // UpdateGeometry() re-uploads the ENTIRE point cloud to the GPU, not just new points,
-  // so calling it every frame makes total playback cost grow quadratically with scan
-  // count. Only the map cloud is throttled - the trajectory line stays tiny (one point
-  // per scan) so updating it every frame is cheap and keeps it visibly smooth. Raw-scan
-  // mode replaces rather than accumulates, so its per-frame cost stays small and
-  // constant - no throttling needed there.
+  // UpdateGeometry() re-uploads the whole point cloud to the GPU each time, so we only
+  // throttle the map cloud with this; the trajectory line stays tiny and cheap to update.
   constexpr std::size_t kMapUpdateEveryNFrames = 5;
-  // map_updates[i] is every point *attempted* for insertion that scan, before VoxelMap's
-  // own N_max-per-voxel cap filters them - consecutive scans overlap heavily, so the
-  // displayed cloud would otherwise grow far denser than the actual bounded map. Voxel
-  // downsampling it back down periodically keeps display density (and memory) in check.
+  // Consecutive scans overlap heavily before VoxelMap's own cap filters them, so we
+  // periodically voxel-downsample the displayed cloud to keep it from growing too dense.
   const double kDisplayVoxelSize = static_cast<double>(slam_stack::odometry::kBaseVoxelSize *
                                                        slam_stack::odometry::kMapVoxelScale);
   constexpr std::size_t kMaxDisplayPoints = 500'000;
@@ -621,10 +570,8 @@ int main(int argc, char** argv) {
       setRawScanFrame(i);
     } else if (dense_mode) {
       appendDenseScanPoints(i);
-      // The voxel-cap safety valve and --history are two different bounding
-      // strategies (density reduction vs. a hard scan-count window) that would
-      // fight each other if both ran - addScanBatch's rebuild would just undo this
-      // downsample on the next frame - so this only applies when history is off.
+      // We only downsample here when history is off, since addScanBatch's rebuild
+      // would otherwise just undo it again on the very next frame.
       if (history_limit == 0 && map_cloud->points_.size() > kMaxDisplayPoints) {
         auto downsampled = map_cloud->VoxelDownSample(args->dense_voxel_size_m);
         map_cloud->points_ = downsampled->points_;
@@ -654,9 +601,8 @@ int main(int argc, char** argv) {
     }
     visualizer.UpdateGeometry(trajectory_line);
     if (args->topdown_mode) {
-      // Track the ego position every frame - SetLookat() is cheap (no GPU re-upload),
-      // unlike ResetViewPoint(), and this keeps the locked top-down orientation/zoom
-      // instead of resetting them to fit the whole scene.
+      // We track the ego position every frame with the cheap SetLookat() instead of
+      // ResetViewPoint(), which would also reset the locked top-down zoom.
       visualizer.GetViewControl().SetLookat(position);
     } else if (angle_mode) {
       auto& view = visualizer.GetViewControl();
