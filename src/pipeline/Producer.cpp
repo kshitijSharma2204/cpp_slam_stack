@@ -43,6 +43,7 @@ void Producer::run() {
 
     std::optional<slam_stack::data_types::LidarScan> scan;
 
+    // ReplayScheduler callback: load scan idx from disk into scan.
     auto load_fn = [&](std::size_t idx) -> bool {
       if (stop_.load(std::memory_order_relaxed)) {
         return false;
@@ -73,6 +74,7 @@ void Producer::run() {
       return true;
     };
 
+    // ReplayScheduler callback: push the loaded scan onto the shared queue.
     auto emit_fn = [&](std::size_t, std::chrono::nanoseconds) {
       if (!scan) {
         return;
@@ -94,6 +96,7 @@ void Producer::run() {
       scan.reset();
     };
 
+    // ReplayScheduler callback: sleep to hold the scan's original capture pacing.
     auto wait_fn = [&](std::chrono::nanoseconds duration) {
       if (duration.count() <= 0) {
         return;
@@ -101,6 +104,7 @@ void Producer::run() {
       std::this_thread::sleep_for(duration);
     };
 
+    // ReplayScheduler callback: cooperative-cancellation check between scans.
     auto should_stop_fn = [&]() { return stop_.load(std::memory_order_relaxed); };
     slam_stack::replay::ReplayScheduler sched(timestamps, clock_, load_fn, emit_fn, wait_fn,
                                               should_stop_fn);

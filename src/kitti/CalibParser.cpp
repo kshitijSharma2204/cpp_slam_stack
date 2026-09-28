@@ -9,6 +9,7 @@ namespace slam_stack::kitti {
 
 namespace {
 
+/// @brief Reads 9 row-major floats into a 3x3 matrix.
 bool parseNineFloats(std::istringstream& iss, Eigen::Matrix3d& out) {
   for (int r = 0; r < 3; ++r) {
     for (int c = 0; c < 3; ++c) {

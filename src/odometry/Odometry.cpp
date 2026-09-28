@@ -21,16 +21,11 @@ namespace {
 constexpr int kMaxIterations = 500;
 constexpr double kConvergenceCriterion = 1e-4;
 
+/// @brief Hardware concurrency, floored at 1.
 unsigned int hardwareThreadCount() { return std::max(1u, std::thread::hardware_concurrency()); }
 
-/// @brief A fixed pool of worker threads, created once and reused for the lifetime of
-/// the process. findCorrespondences()/solveGaussNewton() are called many times per
-/// scan (once per Gauss-Newton iteration); spawning and joining fresh std::threads on
-/// every call has real, repeated OS overhead that a persistent pool avoids.
-///
-/// Only supports the one pattern this file needs: run the same task on every worker
-/// (each seeing its own thread index) and block until all of them finish - a repeated
-/// fork-join barrier, not a general task queue.
+/// @brief A fixed, reused worker pool, since spawning fresh threads every Gauss-Newton
+/// iteration would add real OS overhead. Only runs one repeated fork-join task pattern.
 class ThreadPool {
  public:
   explicit ThreadPool(unsigned int num_threads) : num_threads_{num_threads} {
@@ -112,16 +107,15 @@ ThreadPool& registrationThreadPool() {
 using point_pair =
     std::pair<slam_stack::data_types::PointXYZ_I, slam_stack::data_types::PointXYZ_I>;
 
+/// @brief Nearest-neighbor point pairs within curr_thresh, computed across the thread pool.
 std::vector<point_pair> findCorrespondences(
     const std::vector<slam_stack::data_types::PointXYZ_I>& src_pts,
     slam_stack::odometry::VoxelMap& map, float curr_thresh) {
   ThreadPool& pool = registrationThreadPool();
   const unsigned int num_threads = pool.numThreads();
 
-  // Each thread strides over src_pts and writes only to its own slot, so no locking is
-  // needed; getNearestNeighbor() only reads the map (find()/at()), so concurrent calls
-  // on the same VoxelMap are safe as long as nothing is inserting at the same time,
-  // which is true here - insert() only happens after registration converges.
+  // Each thread writes only to its own slot, so no locking is needed here; concurrent
+  // reads of the map are safe since nothing inserts until registration converges.
   std::vector<std::vector<point_pair>> partial_results(num_threads);
 
   pool.runOnAll([&](unsigned int t) {
@@ -145,6 +139,7 @@ std::vector<point_pair> findCorrespondences(
   return correspondences;
 }
 
+/// @brief One robust Gauss-Newton step from point-to-point correspondences.
 Sophus::SE3d solveGaussNewton(const std::vector<point_pair>& correspondences, double kappa) {
   ThreadPool& pool = registrationThreadPool();
   const unsigned int num_threads = pool.numThreads();
@@ -183,6 +178,7 @@ Sophus::SE3d solveGaussNewton(const std::vector<point_pair>& correspondences, do
   return Sophus::SE3d::exp(xi);
 }
 
+/// @brief Applies transform to every point, preserving intensity.
 std::vector<slam_stack::data_types::PointXYZ_I> transformPoints(
     const std::vector<slam_stack::data_types::PointXYZ_I>& points,
     const Sophus::SE3d& transform) {
@@ -194,6 +190,7 @@ std::vector<slam_stack::data_types::PointXYZ_I> transformPoints(
   return transformed;
 }
 
+/// @brief Iterative point-to-map ICP from initial_guess until convergence or kMaxIterations.
 Sophus::SE3d alignPointsToMap(const std::vector<slam_stack::data_types::PointXYZ_I>& frame,
                               slam_stack::odometry::VoxelMap& map,
                               const Sophus::SE3d& initial_guess, double max_correspondence_dist,
@@ -220,6 +217,7 @@ Sophus::SE3d alignPointsToMap(const std::vector<slam_stack::data_types::PointXYZ
   return T_icp * initial_guess;
 }
 
+/// @brief Combined rotation+translation deviation, for AdaptiveThreshold::update().
 float computeModelError(const Sophus::SE3d& deviation, float max_range) {
   const double theta = Eigen::AngleAxisd(deviation.rotationMatrix()).angle();
   const double delta_rot = 2.0 * max_range * std::sin(theta / 2.0);
