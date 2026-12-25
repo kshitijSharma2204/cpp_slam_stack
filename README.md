@@ -4,7 +4,19 @@ This project replays a KITTI raw drive through a bounded, multithreaded pipeline
 estimates the vehicle's trajectory along the way using a KISS-ICP-style scan-to-map
 LiDAR odometry front end. An optional back end closes loops and corrects the trajectory
 and map. It can then evaluate that estimate against ground truth,
-and play the whole thing back live in an Open3D viewer.
+and play the finished run back in an Open3D viewer.
+
+![Sequence 00: loop closure pulling a doubled street back into one](results/seq_00/loop_closure_00.gif)
+
+_KITTI sequence 00. Odometry drift drew this street twice; loop closure merges the two copies,
+then the camera pulls back to the whole corrected map._
+
+| Absolute trajectory error (RMSE) | Odometry | Loop-closed |
+|---|---|---|
+| Sequence 00 | 5.19 m | **1.36 m** |
+| Sequence 05 | 2.74 m | **0.79 m** |
+
+Full numbers and plots are in [Results](#results).
 
 Goal
 ----
@@ -54,6 +66,12 @@ Environment
    ```bash
    ./build/release/visualize_odometry --config src/config/dataset_config.json --seq 00 --end 1000
    ```
+   To see loop closure correct the map, run the whole drive (the back end takes about two
+   minutes on sequence 00 before the window opens):
+   ```bash
+   ./build/release/visualize_odometry --config src/config/dataset_config.json --seq 00 \
+     --angle --point-size 3 --loop-closure
+   ```
 5. **Plot the trajectory**, optionally against ground truth:
    ```bash
    python3 scripts/plot_trajectory.py results/seq_00/trajectory_00.txt \
@@ -92,14 +110,29 @@ flowchart TB
 
     OD --> TRAJ["Trajectory: one SE3 pose per scan"]
     OD --> MAP["Map updates: this scan's inserted points"]
+    OD --> KF["KeyframeStore<br/>sparse poses and thinned scans"]
+
+    subgraph BackEnd["SLAM back end (optional, once after the last scan)"]
+        LD["LoopDetector<br/>Scan Context match, then ICP check"]
+        PG["PoseGraph<br/>robust SE3 optimization"]
+        TC["TrajectoryCorrection<br/>applies the result to every scan"]
+        LD --> PG --> TC
+    end
+
+    KF --> LD
+    TRAJ --> TC
+    TC --> SLAM["Loop-closed trajectory"]
 
     TRAJ --> IO["TrajectoryIO::writeKittiPoses"]
     IO --> OUT["run_odometry --out trajectory.txt"]
     TRAJ --> EVAL["TrajectoryEvaluator"]
-    EVAL --> METRICS["Relative pose error<br/>mean / RMSE translation, mean rotation"]
+    SLAM --> EVAL
+    EVAL --> METRICS["Relative pose error, KITTI drift,<br/>absolute trajectory error"]
+    SLAM --> SLAMOUT["run_odometry --slam-out / --map-out"]
 
     TRAJ --> VIZ["visualize_odometry: Open3D window"]
     MAP --> VIZ
+    SLAM -->|"--loop-closure"| VIZ
 ```
 
 ### Module map
@@ -112,10 +145,10 @@ flowchart TB
 | `src/odometry/` | KISS-ICP-style scan-to-map odometry: `VoxelMap`, adaptive threshold, registration |
 | `src/pipeline/` | `Producer`/`Consumer` worker threads, bounded queue, `PipelineRunner` orchestration |
 | `src/replay/` | `ReplayClock`/`ReplayScheduler` - paces scan delivery by original capture timestamps |
-| `src/mapping/` | `KeyframeStore`: sparse poses and thinned scans for the SLAM back end; `MapExport`: PLY output |
-| `src/loop_closure/` | `ScanContext` place descriptor; `LoopDetector`: finds revisits and verifies them with ICP |
+| `src/mapping/` | `KeyframeStore`: sparse poses and thinned scans for the SLAM back end; `MapExport`: PLY output; `MapMorph`: map points before and after loop closure, for the viewer |
+| `src/loop_closure/` | `ScanContext` place descriptor; `LoopDetector`: finds revisits and verifies them with ICP; `SlamBackEnd`: runs the whole back end for both binaries |
 | `src/pose_graph/` | `PoseGraph`: robust SE(3) optimizer; `TrajectoryCorrection`: applies its result to every scan |
-| `src/evaluation/` | `TrajectoryIO` (KITTI pose format) and `TrajectoryEvaluator` (relative pose error) |
+| `src/evaluation/` | `TrajectoryIO` (KITTI pose format) and `TrajectoryEvaluator` (relative pose error, KITTI drift, absolute trajectory error) |
 | `src/config/` | Dataset path configuration (`dataset_config.json`) |
 | `apps/` | `run_odometry` (headless) and `visualize_odometry` (Open3D viewer) |
 | `scripts/` | `plot_trajectory.py`, `plot_evaluation_metrics.py`, and build/CI helper scripts |
@@ -155,12 +188,18 @@ sequence:
    Per-scan points are kept only when asked for (`PipelineParams::record_map_updates` /
    `record_raw_scans`), since they grow without bound over a drive: `visualize_odometry`
    records the kind its render mode needs, and `run_odometry` records neither.
-8. **What each binary does with that:**
+8. **Back end: close loops (optional).** With `--slam-out`/`--map-out` or the viewer's
+   `--loop-closure`, `closeLoops` runs once after the last scan. `LoopDetector` proposes
+   revisits from Scan Context descriptors and keeps those ICP confirms, `PoseGraph`
+   optimizes the keyframe poses while down-weighting loops that disagree with the rest, and
+   `TrajectoryCorrection` spreads the result over every scan.
+9. **What each binary does with that:**
    - `run_odometry` waits for both threads to finish, writes the whole trajectory
      out to `--out` in KITTI pose format, and, if you passed `--gt`/`--calib`,
      evaluates it against ground truth too.
-   - `visualize_odometry` replays the trajectory and growing map scan-by-scan in
-     an Open3D window as the pipeline runs, instead of writing anything to disk.
+   - `visualize_odometry` also waits for the pipeline to finish, then replays the
+     trajectory and growing map scan-by-scan in an Open3D window. Doing the heavy work
+     first is what keeps playback smooth. It writes nothing to disk.
 
 ## Binaries Reference
 
@@ -201,11 +240,16 @@ the highlights:
   registration map, `--dense-voxel <m>`), `--map-flat` (flat color instead of
   the colormap), `--history <n|p%>` (keep only the last n scans / p% on screen).
 - **Filters** (all modes): `--raw-range-ll/-ul <m>` (distance-from-ego cutoff),
-  `--z-ll/-ul <m>` (height cutoff, e.g. `--z-ll -1.4` drops most of the ground
-  plane).
+  `--z-ll/-ul <m>` (height cutoff in the default map mode's world frame, or relative
+  to the sensor with `--raw-scan`/`--dense-map`). `--z-ll -1.4` drops most of the ground
+  there, but in the default mode it also hides every street lower than the start.
 - **Camera** (mutually exclusive, precedence `--topdown` > `--angle`):
   `--topdown` (locked overhead), `--angle` (elevated 3/4 view behind the
   vehicle, `--tilt-deg <0-90>`), `--zoom <0.02-2.0>`.
+- **Loop closure:** `--loop-closure` runs the back end before the window opens, plays
+  odometry as usual, then flies to the worst-aligned revisit, glides the map onto its
+  corrected position and pulls back to the whole map. Default map mode only, without
+  `--history`. For a recording: `--angle --point-size 3 --loop-closure`.
 - **Other:** `--start`/`--end`, `--delay-ms`, `--point-size`.
 - **Output:** opens a window and plays the map/trajectory back scan-by-scan; no
   file output.
@@ -289,8 +333,8 @@ N poses" line if you're expecting N to exactly match your scan count.
   a place it has seen. A drive that never revisits anything gets no correction, and its
   error keeps growing with distance.
 - **Offline back end.** Loops are detected and optimized once, after the last scan, so the
-  live pose from odometry is never corrected mid-drive. `visualize_odometry` shows odometry
-  only, including its ghosting on revisited streets.
+  live pose from odometry is never corrected mid-drive. `visualize_odometry` therefore
+  shows odometry, ghosting included, until the `--loop-closure` ending.
 - **No absolute correction.** Nothing ties the result to GPS or a prior map.
 - **Loop thresholds** in `LoopDetectorParams` were checked on sequence 05 and then tested
   unchanged on 00. Other environments or sensors may need different values.
@@ -321,11 +365,12 @@ Produced by adding `--slam-out` and `--map-out` to the `run_odometry` command, f
   --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt
 python3 scripts/plot_trajectory.py results/seq_00/trajectory_00.txt:odometry \
   results/seq_00/trajectory_slam_00.txt:loop-closed --gt <poses>/00.txt \
-  --calib <calib>/calib_velo_to_cam.txt --output results/seq_00/loop_closure_00.png
+  --calib <calib>/calib_velo_to_cam.txt --output results/seq_00/loop_closure_00.png \
+  --title "Sequence 00: odometry vs. loop-closed trajectory"
 ```
 
-Trajectories and maps are gitignored because of their size, so regenerate them locally. Revisit error compares the estimated and true
-relative pose at places visited twice.
+Trajectories and maps are gitignored because of their size, so regenerate them locally.
+Revisit error compares the estimated and true relative pose at places visited twice.
 
 | | Seq 00 odometry | Seq 00 loop-closed | Seq 05 odometry | Seq 05 loop-closed |
 |---|---|---|---|---|
@@ -333,6 +378,27 @@ relative pose at places visited twice.
 | Mean revisit error (m) | 7.97 | **0.78** | 4.51 | **0.23** |
 | KITTI translation drift (%) | 0.716 | **0.693** | 0.629 | **0.562** |
 | KITTI rotation drift (deg/100 m) | 0.393 | **0.343** | 0.340 | **0.279** |
+
+**The map before and after**, at the revisit where odometry had drifted most. Sequence 00:
+
+![Sequence 00: map before and after loop closure](results/seq_00/loop_closure_map_00.png)
+
+Sequence 05:
+
+![Sequence 05: map before and after loop closure](results/seq_05/loop_closure_map_05.png)
+
+<details>
+<summary>Sequence 05 animation</summary>
+
+![Sequence 05: loop closure correcting the map](results/seq_05/loop_closure_05.gif)
+
+</details>
+
+These come from the `--loop-closure` ending of `visualize_odometry`, rendered offline at a
+fixed frame rate. Points are colored by height, so mismatched colors on one street are
+vertical drift.
+
+**Trajectories against ground truth:**
 
 ![Sequence 00: odometry and loop-closed trajectories vs. ground truth](results/seq_00/loop_closure_00.png)
 ![Sequence 05: odometry and loop-closed trajectories vs. ground truth](results/seq_05/loop_closure_05.png)
@@ -387,7 +453,7 @@ loops that disagreed with it by over 0.6 m, a median 74% of structure points lay
     --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt \
     --output results/seq_00/gt_vs_kiss_icp_00.png
   ```
-- **Visualizer capture** (recorded before loop closure was added, so it shows odometry only;
+- **Odometry-only visualizer capture** (recorded before loop closure was added, so it shows odometry only;
   accumulated map, turbo height colormap, white trajectory,
   angle camera):
 
