@@ -521,3 +521,8 @@ cmake --preset tsan
 cmake --build --preset tsan
 ctest --preset tsan
 ```
+
+## License
+
+Released under the [MIT License](LICENSE). Libraries in `thirdparty/` and the KITTI dataset
+keep their own licenses.
