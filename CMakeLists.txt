@@ -86,8 +86,10 @@ add_library(slam_stack_core
   src/odometry/Registration.cpp
   src/mapping/KeyframeStore.cpp
   src/mapping/MapExport.cpp
+  src/mapping/MapMorph.cpp
   src/loop_closure/ScanContext.cpp
   src/loop_closure/LoopDetector.cpp
+  src/loop_closure/SlamBackEnd.cpp
   src/pose_graph/PoseGraph.cpp
   src/pose_graph/TrajectoryCorrection.cpp
   src/evaluation/TrajectoryIO.cpp
@@ -173,6 +175,7 @@ add_executable(unit_tests
   tests/config/unit_test_config_reader.cpp
   tests/mapping/unit_test_keyframe_store.cpp
   tests/mapping/unit_test_map_export.cpp
+  tests/mapping/unit_test_map_morph.cpp
   tests/loop_closure/unit_test_scan_context.cpp
   tests/loop_closure/unit_test_loop_detector.cpp
   tests/pose_graph/unit_test_pose_graph.cpp

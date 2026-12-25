@@ -15,8 +15,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <deque>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -27,6 +29,8 @@
 
 #include "config/ConfigReader.hpp"
 #include "kitti/DataLoader.hpp"
+#include "loop_closure/SlamBackEnd.hpp"
+#include "mapping/MapMorph.hpp"
 #include "odometry/Odometry.hpp"
 #include "odometry/PointUtils.hpp"
 #include "odometry/VoxelDownsample.hpp"
@@ -65,6 +69,7 @@ struct CliArgs {
   bool map_flat_color{false};  ///< Opt out of the accumulated-map height colormap.
   bool angle_mode{false};      ///< Elevated 3/4 camera view.
   double tilt_deg{35.0};       ///< --angle's elevation angle, in degrees.
+  bool loop_closure{false};    ///< End playback by moving the map to its loop-closed position.
 };
 
 void printUsage(const char* program_name) {
@@ -121,6 +126,10 @@ void printUsage(const char* program_name) {
       << "                      vehicle, 90 is straight down like --topdown (default: 35)\n"
       << "  --zoom <0.02-2.0>   Camera distance for any mode above; smaller = closer\n"
       << "                      (default: 0.3)\n\n"
+      << "Loop closure (accumulated-map mode only, without --history):\n"
+      << "  --loop-closure      Run loop closure before the window opens, play odometry as\n"
+      << "                      usual, then glide the map to its corrected position, close\n"
+      << "                      up where odometry was worst, and show the whole map\n\n"
       << "  --help, -h          Show this message and exit\n";
 }
 
@@ -232,6 +241,8 @@ std::optional<CliArgs> parseArgs(int argc, char** argv) {
       args.topdown_mode = true;
     } else if (flag == "--angle") {
       args.angle_mode = true;
+    } else if (flag == "--loop-closure") {
+      args.loop_closure = true;
     } else if (flag == "--tilt-deg") {
       auto value = next_value();
       if (!value) return std::nullopt;
@@ -256,7 +267,145 @@ std::optional<CliArgs> parseArgs(int argc, char** argv) {
   if (args.config_path.empty() || args.sequence_id.empty()) {
     return std::nullopt;
   }
+  if (args.loop_closure && (args.raw_scan_mode || args.dense_map_mode || args.history_arg)) {
+    std::cerr << "--loop-closure cannot be combined with --raw-scan, --dense-map or --history\n";
+    return std::nullopt;
+  }
   return args;
+}
+
+/// @brief Everything the loop-closure ending animates, prepared before the window opens.
+struct LoopClosureEnding {
+  slam_stack::mapping::MapMorph map;                ///< Map points before and after.
+  std::vector<Eigen::Vector3d> corrected_path;      ///< Loop-closed trajectory positions.
+  std::optional<Eigen::Vector3d> focus;  ///< Revisit with the worst misalignment, if any.
+};
+
+/// @brief Runs loop closure and prepares the ending; nullopt if loop closure fails.
+std::optional<LoopClosureEnding> prepareLoopClosureEnding(
+    const slam_stack::pipeline::PipelineRunner& runner, const CliArgs& args) {
+  // The ending is drawn at a steady rate, so its size is capped regardless of drive length.
+  constexpr std::size_t kMaxMorphPoints = 1'000'000;
+
+  std::cout << "Closing loops (this can take a few minutes on a full drive)...\n";
+  const auto& trajectory = runner.trajectory();
+  const auto slam = slam_stack::loop_closure::closeLoops(trajectory, runner.keyframes());
+  if (!slam) {
+    return std::nullopt;
+  }
+  std::cout << "Loops: " << slam->loops.size() << " of " << slam->loops_verified << " kept, in "
+            << slam->detection_seconds << " s\n";
+
+  // Same visibility rules as playback, so no points appear or vanish at the transition.
+  const double range_lower = args.raw_range_lower_m.value_or(0.0);
+  const double range_upper =
+      args.raw_range_upper_m.value_or(std::numeric_limits<double>::max());
+  const auto is_visible = [&](const slam_stack::data_types::PointXYZ_I& point, std::size_t scan) {
+    const double range =
+        (slam_stack::odometry::toEigenVector3d(point) - trajectory[scan].translation()).norm();
+    return point.z >= args.z_lower_m && point.z <= args.z_upper_m && range >= range_lower &&
+           range <= range_upper;
+  };
+
+  LoopClosureEnding ending;
+  ending.map = slam_stack::mapping::buildMapMorph(
+      runner.mapUpdates(), trajectory, slam->trajectory,
+      slam_stack::odometry::kBaseVoxelSize * slam_stack::odometry::kMapVoxelScale,
+      kMaxMorphPoints, is_visible);
+  for (const auto& pose : slam->trajectory) {
+    ending.corrected_path.push_back(pose.translation());
+  }
+
+  // How far apart odometry drew two visits to one place is how doubled its walls look.
+  double worst_misalignment = 0.0;
+  for (const auto& loop : slam->loops) {
+    const auto& from = runner.keyframes()[loop.from].pose;
+    const auto& to = runner.keyframes()[loop.to].pose;
+    const double misalignment =
+        (from.inverse() * to).translation().norm() - loop.from_T_to.translation().norm();
+    if (misalignment > worst_misalignment) {
+      worst_misalignment = misalignment;
+      ending.focus = 0.5 * (from.translation() + to.translation());
+    }
+  }
+  return ending;
+}
+
+/// @brief Flies to the worst revisit, glides the map and trajectory to their loop-closed
+/// positions there, then pulls back to show everything. Timed by the clock, so slow frames
+/// never stretch it.
+/// @return False if the window was closed.
+bool playLoopClosureEnding(open3d::visualization::Visualizer& visualizer,
+                           const std::shared_ptr<open3d::geometry::PointCloud>& map_cloud,
+                           const std::shared_ptr<open3d::geometry::LineSet>& path,
+                           const LoopClosureEnding& ending,
+                           const std::vector<Eigen::Vector3d>& corrected_colors, bool angle_mode) {
+  constexpr double kCameraMoveSeconds = 3.0;
+  constexpr double kHoldSeconds = 1.5;
+  constexpr double kGlideSeconds = 4.0;
+  constexpr double kElevationRad = 65.0 * std::numbers::pi / 180.0;
+  constexpr double kCloseUpExtent = 60.0;  // Meters from the view center to its edge.
+  constexpr double kOverviewMargin = 0.65;  // Over half: perspective enlarges the near side.
+
+  auto& view = visualizer.GetViewControl();
+  // Open3D zoom is relative to its own bounding box, so convert from meters.
+  const double zoom_per_meter = 1.0 / view.GetBoundingBox().GetMaxExtent();
+
+  const auto animate = [&](double seconds, const std::function<void(double)>& draw) {
+    const auto start = std::chrono::steady_clock::now();
+    double progress = 0.0;
+    while (progress < 1.0) {
+      const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+      progress = std::min(elapsed.count() / seconds, 1.0);
+      draw(slam_stack::mapping::smoothStep(progress));
+      if (!visualizer.PollEvents()) {
+        return false;
+      }
+      visualizer.UpdateRender();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+  };
+  const auto hold = [&]() { return animate(kHoldSeconds, [](double) {}); };
+
+  // --angle looks along the road, which hides sideways misalignment, so raise the camera.
+  const auto move_camera = [&](const Eigen::Vector3d& lookat, double extent_m) {
+    open3d::visualization::ViewParameters from;
+    view.ConvertToViewParameters(from);
+    Eigen::Vector3d front = from.front_;
+    if (angle_mode) {
+      const Eigen::Vector3d heading(from.front_.x(), from.front_.y(), 0.0);
+      front = heading.normalized() * std::cos(kElevationRad) +
+              Eigen::Vector3d::UnitZ() * std::sin(kElevationRad);
+    }
+    const double zoom = extent_m * zoom_per_meter;
+    return animate(kCameraMoveSeconds, [&](double s) {
+      view.SetFront((1.0 - s) * from.front_ + s * front);
+      view.SetLookat((1.0 - s) * from.lookat_ + s * lookat);
+      // Zoom is a scale, so blending its logarithm keeps the apparent speed constant.
+      view.SetZoom(from.zoom_ * std::pow(zoom / from.zoom_, s));
+    });
+  };
+
+  if (ending.focus && (!move_camera(*ending.focus, kCloseUpExtent) || !hold())) {
+    return false;
+  }
+
+  const std::vector<Eigen::Vector3d> original_path = path->points_;
+  const std::vector<Eigen::Vector3d> original_colors = map_cloud->colors_;
+  const bool glided = animate(kGlideSeconds, [&](double s) {
+    slam_stack::mapping::interpolate(ending.map.start, ending.map.end, s, map_cloud->points_);
+    slam_stack::mapping::interpolate(original_colors, corrected_colors, s, map_cloud->colors_);
+    slam_stack::mapping::interpolate(original_path, ending.corrected_path, s, path->points_);
+    visualizer.UpdateGeometry(map_cloud);
+    visualizer.UpdateGeometry(path);
+  });
+  if (!glided || !hold()) {
+    return false;
+  }
+
+  const auto bounds = map_cloud->GetAxisAlignedBoundingBox();
+  return move_camera(bounds.GetCenter(), kOverviewMargin * bounds.GetMaxExtent());
 }
 
 }  // namespace
@@ -291,6 +440,7 @@ int main(int argc, char** argv) {
   // Playback needs per-scan points kept in memory, but only the kind this mode renders.
   pipeline_params.record_raw_scans = args->raw_scan_mode || args->dense_map_mode;
   pipeline_params.record_map_updates = !pipeline_params.record_raw_scans;
+  pipeline_params.record_keyframes = args->loop_closure;
   const slam_stack::preprocessor::PreprocessorParams preprocessor_params{
       /*min_r=*/1.0f,
       /*max_r=*/slam_stack::odometry::kSensorMaxRange,
@@ -332,12 +482,22 @@ int main(int argc, char** argv) {
   const auto& trajectory = runner.trajectory();
   const auto& map_updates = runner.mapUpdates();
   const auto& raw_scans = runner.rawScans();
-  std::cout << "Processed " << trajectory.size() << " scans. Opening viewer...\n";
+  std::cout << "Processed " << trajectory.size() << " scans.\n";
 
   if (trajectory.empty()) {
     std::cerr << "No scans processed - nothing to visualize.\n";
     return EXIT_FAILURE;
   }
+
+  std::optional<LoopClosureEnding> ending;
+  if (args->loop_closure) {
+    ending = prepareLoopClosureEnding(runner, *args);
+    if (!ending) {
+      std::cerr << "Loop closure failed.\n";
+      return EXIT_FAILURE;
+    }
+  }
+  std::cout << "Opening viewer...\n";
 
   // We resolve --history here: a trailing '%' means a percentage of the total, and
   // otherwise it's an absolute count. Either way we clamp it to the real scan count.
@@ -502,12 +662,26 @@ int main(int argc, char** argv) {
     addScanBatch(std::move(batch_points), std::move(batch_colors));
   };
 
+  // With --loop-closure the thinned map already exists, so we only reveal each scan's share.
+  // Playback then costs the same per frame at any map size, and ends on the glide's points.
+  auto appendPreparedPoints = [&](std::size_t i) {
+    const auto& prepared = ending->map;
+    for (std::size_t p = map_cloud->points_.size(); p < prepared.scan_end[i]; ++p) {
+      map_cloud->points_.push_back(prepared.start[p]);
+      map_cloud->colors_.push_back(
+          map_colormap ? rangeToColor(prepared.start[p].z(), map_z_lower, map_z_upper)
+                       : kMapColor);
+    }
+  };
+
   // We seed both geometries with data before calling AddGeometry(), because adding an
   // empty PointCloud or LineSet can leave the LineSet shader permanently unbound.
   if (raw_mode) {
     setRawScanFrame(0);
   } else if (dense_mode) {
     appendDenseScanPoints(0);
+  } else if (ending) {
+    appendPreparedPoints(0);
   } else {
     appendMapPoints(map_updates[0], trajectory[0].translation());
   }
@@ -567,6 +741,7 @@ int main(int argc, char** argv) {
   const double kDisplayVoxelSize = static_cast<double>(slam_stack::odometry::kBaseVoxelSize *
                                                        slam_stack::odometry::kMapVoxelScale);
   constexpr std::size_t kMaxDisplayPoints = 500'000;
+  bool window_open = true;
   for (std::size_t i = 1; i < trajectory.size(); ++i) {
     if (raw_mode) {
       setRawScanFrame(i);
@@ -579,6 +754,8 @@ int main(int argc, char** argv) {
         map_cloud->points_ = downsampled->points_;
         map_cloud->colors_ = downsampled->colors_;
       }
+    } else if (ending) {
+      appendPreparedPoints(i);
     } else {
       appendMapPoints(map_updates[i], trajectory[i].translation());
       if (history_limit == 0 && map_cloud->points_.size() > kMaxDisplayPoints) {
@@ -616,13 +793,24 @@ int main(int argc, char** argv) {
       visualizer.ResetViewPoint(true);
     }
     if (!visualizer.PollEvents()) {
-      break;  // window was closed
+      window_open = false;
+      break;
     }
     visualizer.UpdateRender();
     std::this_thread::sleep_for(std::chrono::milliseconds(args->frame_delay_ms));
   }
 
-  if (!args->topdown_mode && !angle_mode) {
+  if (ending && window_open && map_added) {
+    // Recolor by corrected height, so two layers of one street end up the same color.
+    std::vector<Eigen::Vector3d> corrected_colors;
+    corrected_colors.reserve(ending->map.end.size());
+    for (const auto& point : ending->map.end) {
+      corrected_colors.push_back(
+          map_colormap ? rangeToColor(point.z(), map_z_lower, map_z_upper) : kMapColor);
+    }
+    playLoopClosureEnding(visualizer, map_cloud, trajectory_line, *ending, corrected_colors,
+                          angle_mode);
+  } else if (!args->topdown_mode && !angle_mode) {
     visualizer.ResetViewPoint(true);
   }
   std::cout << "Playback complete. Close the window to exit.\n";

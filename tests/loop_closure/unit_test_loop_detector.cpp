@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "loop_closure/LoopDetector.hpp"
+#include "loop_closure/SlamBackEnd.hpp"
 #include "odometry/Registration.hpp"
 
 using slam_stack::loop_closure::LoopDetectorParams;
@@ -86,4 +87,37 @@ TEST(LoopDetector, FindsRevisitsDrivenInTheOppositeDirection) {
 TEST(LoopDetector, ReportsNothingWithoutRevisits) {
   EXPECT_TRUE(slam_stack::loop_closure::detectLoops(makeDrive(1, 0.0).keyframes).empty());
   EXPECT_TRUE(slam_stack::loop_closure::detectLoops({}).empty());
+}
+
+TEST(SlamBackEnd, RemovesGradualDriftAtRevisits) {
+  Drive drive = makeDrive(2, 0.0);
+  Sophus::Vector6d bias;
+  bias << 0.1, 0.0, 0.02, 0.0, 0.0, 0.003;
+  std::vector<Sophus::SE3d> odometry{drive.truth.front()};
+  for (std::size_t i = 1; i < drive.truth.size(); ++i) {
+    odometry.push_back(odometry.back() * drive.truth[i - 1].inverse() * drive.truth[i] *
+                       Sophus::SE3d::exp(bias));
+  }
+  for (std::size_t i = 0; i < odometry.size(); ++i) {
+    drive.keyframes[i].pose = odometry[i];
+  }
+  const auto revisit_error = [&](const std::vector<Sophus::SE3d>& poses) {
+    const std::size_t last = poses.size() - 1;
+    const std::size_t first = last - kPerLap;
+    return ((drive.truth[first].inverse() * drive.truth[last]).inverse() * poses[first].inverse() *
+            poses[last])
+        .translation()
+        .norm();
+  };
+
+  const auto result = slam_stack::loop_closure::closeLoops(odometry, drive.keyframes);
+
+  ASSERT_TRUE(result.has_value());
+  EXPECT_GE(result->loops.size(), 20u);
+  EXPECT_GT(revisit_error(odometry), 1.0);
+  EXPECT_LT(revisit_error(result->trajectory), 0.2);
+}
+
+TEST(SlamBackEnd, FailsWithoutKeyframes) {
+  EXPECT_FALSE(slam_stack::loop_closure::closeLoops({}, {}).has_value());
 }
