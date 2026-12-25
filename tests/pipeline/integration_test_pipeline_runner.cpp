@@ -122,6 +122,7 @@ TEST(PipelineRunnerIntegration, ProcessesSyntheticDatasetAndCollectsStats) {
   EXPECT_EQ(runner.trajectory().size(), 6u);
   EXPECT_TRUE(runner.mapUpdates().empty());
   EXPECT_TRUE(runner.rawScans().empty());
+  EXPECT_TRUE(runner.keyframes().empty());
 }
 
 TEST(PipelineRunnerIntegration, RecordsPerScanPointsWhenEnabled) {
@@ -133,6 +134,7 @@ TEST(PipelineRunnerIntegration, RecordsPerScanPointsWhenEnabled) {
   slam_stack::pipeline::PipelineParams params{2, 0, 0};
   params.record_map_updates = true;
   params.record_raw_scans = true;
+  params.record_keyframes = true;
   slam_stack::pipeline::PipelineRunner runner(
       loader, clock, params,
       slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false},
@@ -144,6 +146,9 @@ TEST(PipelineRunnerIntegration, RecordsPerScanPointsWhenEnabled) {
   ASSERT_EQ(runner.mapUpdates().size(), 4u);
   ASSERT_EQ(runner.rawScans().size(), 4u);
   EXPECT_EQ(runner.rawScans().front().size(), 1u);
+  // Every synthetic scan is identical, so there is no motion to trigger a second keyframe.
+  ASSERT_EQ(runner.keyframes().size(), 1u);
+  EXPECT_EQ(runner.keyframes().front().trajectory_index, 0u);
 }
 
 TEST(PipelineRunnerIntegration, RequestStopTerminatesRunCleanly) {

@@ -16,7 +16,8 @@ Consumer::Consumer(BoundedQueue<data_types::LidarScan>& queue, std::mutex& stats
       params_{pipeline_params},
       preprocessor_{preprocessor_params},
       odometry_{odometry_params.voxel_size, odometry_params.max_range,
-               odometry_params.min_threshold} {}
+               odometry_params.min_threshold},
+      keyframe_store_{pipeline_params.keyframe_params} {}
 
 void Consumer::run() {
   data_types::LidarScan scan;
@@ -32,6 +33,10 @@ void Consumer::run() {
     }
     odometry_.processScan(std::move(preprocessed_scan));
     trajectory_.push_back(odometry_.getCurrentPose());
+    if (params_.record_keyframes) {
+      keyframe_store_.maybeAdd(trajectory_.size() - 1, trajectory_.back(),
+                               odometry_.getLastMapPoints());
+    }
     if (params_.record_map_updates) {
       map_updates_.push_back(odometry_.getLastMapPoints());
     }
@@ -53,6 +58,10 @@ const std::vector<std::vector<data_types::PointXYZ_I>>& Consumer::mapUpdates() c
 
 const std::vector<std::vector<data_types::PointXYZ_I>>& Consumer::rawScans() const {
   return raw_scans_;
+}
+
+const std::vector<mapping::Keyframe>& Consumer::keyframes() const {
+  return keyframe_store_.keyframes();
 }
 
 }  // namespace slam_stack::pipeline

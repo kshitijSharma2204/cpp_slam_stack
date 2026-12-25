@@ -70,6 +70,10 @@ class PipelineRunner {
   /// Empty unless PipelineParams::record_raw_scans is set.
   const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
 
+  /// @brief Selected keyframes, only safe to read once join() has returned. Empty unless
+  /// PipelineParams::record_keyframes is set.
+  const std::vector<mapping::Keyframe>& keyframes() const;
+
   /// @brief Ensures the pipeline is stopped and resources are released.
   ~PipelineRunner();
 

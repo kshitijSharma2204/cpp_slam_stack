@@ -83,6 +83,13 @@ add_library(slam_stack_core
   src/odometry/VoxelDownsample.cpp
   src/odometry/AdaptiveThreshold.cpp
   src/odometry/Odometry.cpp
+  src/odometry/Registration.cpp
+  src/mapping/KeyframeStore.cpp
+  src/mapping/MapExport.cpp
+  src/loop_closure/ScanContext.cpp
+  src/loop_closure/LoopDetector.cpp
+  src/pose_graph/PoseGraph.cpp
+  src/pose_graph/TrajectoryCorrection.cpp
   src/evaluation/TrajectoryIO.cpp
   src/evaluation/TrajectoryEvaluator.cpp
 )
@@ -164,6 +171,11 @@ add_executable(unit_tests
   tests/odometry/unit_test_adaptive_threshold.cpp
   tests/odometry/unit_test_odometry.cpp
   tests/config/unit_test_config_reader.cpp
+  tests/mapping/unit_test_keyframe_store.cpp
+  tests/mapping/unit_test_map_export.cpp
+  tests/loop_closure/unit_test_scan_context.cpp
+  tests/loop_closure/unit_test_loop_detector.cpp
+  tests/pose_graph/unit_test_pose_graph.cpp
   tests/evaluation/unit_test_trajectory_io.cpp
   tests/evaluation/unit_test_trajectory_evaluator.cpp
 )
