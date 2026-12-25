@@ -6,6 +6,11 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
+    # One runner per preset: three Open3D builds together run out of disk space.
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, ubsan, asan]
 
     steps:
       - name: Checkout (with submodules)
@@ -38,5 +43,7 @@ jobs:
             libwayland-dev \
             libwayland-bin
 
-      - name: Build and test (debug, ubsan, asan)
-        run: ./scripts/ci.sh
+      - name: Build and test (${{ matrix.preset }})
+        run: |
+          ./scripts/build.sh ${{ matrix.preset }}
+          ./scripts/test.sh ${{ matrix.preset }}
