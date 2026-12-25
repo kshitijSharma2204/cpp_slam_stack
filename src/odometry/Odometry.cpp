@@ -249,8 +249,9 @@ void Odometry::processScan(slam_stack::data_types::LidarScan scan) {
       predicted_pose = this->last_pose_ * relative_motion;
     }
 
-    const double kappa = threshold_.getThreshold();
-    const double max_correspondence_dist = 3.0 * kappa;
+    // getThreshold() is already 3 sigma, so it is the correspondence gate as is.
+    const double max_correspondence_dist = threshold_.getThreshold();
+    const double kappa = max_correspondence_dist;
 
     final_pose =
         alignPointsToMap(source_points, map_, predicted_pose, max_correspondence_dist, kappa);

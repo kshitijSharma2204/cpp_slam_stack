@@ -176,5 +176,17 @@ int main(int argc, char** argv) {
   std::cout << "RMSE relative translation error (m): " << error.rmse_translation_error << "\n";
   std::cout << "Mean relative rotation error (deg):   " << error.mean_rotation_error_deg << "\n";
 
+  const auto segments = slam_stack::evaluation::evaluateSegmentError(trajectory, ground_truth_velo);
+  if (segments.segment_count > 0) {
+    std::cout << "KITTI translation drift (%):          " << segments.translation_percent << "\n";
+    std::cout << "KITTI rotation drift (deg/100m):      " << segments.rotation_deg_per_100m << "\n";
+  } else {
+    std::cout << "KITTI drift: n/a (drive shorter than 100 m)\n";
+  }
+  std::cout << "Absolute trajectory error, RMSE (m):  "
+            << slam_stack::evaluation::evaluateAbsoluteTrajectoryError(trajectory,
+                                                                       ground_truth_velo)
+            << "\n";
+
   return EXIT_SUCCESS;
 }

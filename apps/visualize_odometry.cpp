@@ -287,8 +287,10 @@ int main(int argc, char** argv) {
   slam_stack::data_loader::DataLoader loader(*dataset_paths);
   slam_stack::replay::ReplayClock clock(100000.0);  // as-fast-as-possible; playback is replayed
 
-  const slam_stack::pipeline::PipelineParams pipeline_params{64, args->start_index,
-                                                             args->end_index};
+  slam_stack::pipeline::PipelineParams pipeline_params{64, args->start_index, args->end_index};
+  // Playback needs per-scan points kept in memory, but only the kind this mode renders.
+  pipeline_params.record_raw_scans = args->raw_scan_mode || args->dense_map_mode;
+  pipeline_params.record_map_updates = !pipeline_params.record_raw_scans;
   const slam_stack::preprocessor::PreprocessorParams preprocessor_params{
       /*min_r=*/1.0f,
       /*max_r=*/slam_stack::odometry::kSensorMaxRange,
