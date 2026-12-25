@@ -163,6 +163,7 @@ add_executable(unit_tests
   tests/odometry/unit_test_voxel_downsample.cpp
   tests/odometry/unit_test_adaptive_threshold.cpp
   tests/odometry/unit_test_odometry.cpp
+  tests/config/unit_test_config_reader.cpp
   tests/evaluation/unit_test_trajectory_io.cpp
   tests/evaluation/unit_test_trajectory_evaluator.cpp
 )

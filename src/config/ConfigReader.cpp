@@ -49,6 +49,8 @@ std::optional<slam_stack::data_loader::DatasetPaths> readDatasetPaths(
         resolvePath(seq.at("velodyne_points_root").get<std::string>(), base_dir);
     paths.oxts_root = resolvePath(seq.at("oxts_root").get<std::string>(), base_dir);
 
+    paths.vertical_angle_offset_deg = seq.value("vertical_angle_offset_deg", 0.0);
+
     return paths;
   } catch (...) {
     return std::nullopt;
