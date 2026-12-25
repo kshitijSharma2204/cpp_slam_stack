@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -225,4 +226,25 @@ TEST(DataLoader, LoadsScanWithWindowAndOxtsSuccessfully) {
   EXPECT_DOUBLE_EQ(scan->oxts.lat, 48.98254523586602);
 
   EXPECT_FALSE(loader.loadScan(2).has_value());
+}
+
+TEST(CorrectVerticalAngle, RaisesElevationAndPreservesRangeAndBearing) {
+  const slam_stack::data_types::PointXYZ_I point{3.0f, -4.0f, -1.0f, 0.7f};
+  const double offset = 0.01;
+
+  const auto corrected = slam_stack::data_loader::correctVerticalAngle(point, offset);
+
+  const auto elevation = [](const auto& p) { return std::atan2(p.z, std::hypot(p.x, p.y)); };
+  const auto range = [](const auto& p) { return std::hypot(p.x, p.y, p.z); };
+  EXPECT_NEAR(elevation(corrected) - elevation(point), offset, 1e-6);
+  EXPECT_NEAR(range(corrected), range(point), 1e-5);
+  EXPECT_NEAR(std::atan2(corrected.y, corrected.x), std::atan2(point.y, point.x), 1e-6);
+  EXPECT_FLOAT_EQ(corrected.intensity, point.intensity);
+}
+
+TEST(CorrectVerticalAngle, LeavesPointOnVerticalAxisUnchanged) {
+  const auto corrected = slam_stack::data_loader::correctVerticalAngle({0.0f, 0.0f, 2.0f, 0.1f}, 0.01);
+
+  EXPECT_FLOAT_EQ(corrected.x, 0.0f);
+  EXPECT_FLOAT_EQ(corrected.z, 2.0f);
 }

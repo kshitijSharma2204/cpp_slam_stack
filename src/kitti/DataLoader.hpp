@@ -26,7 +26,16 @@ namespace slam_stack::data_loader {
 struct DatasetPaths {
   std::filesystem::path velodyne_points_root;  ///< Contains data/ and timestamps*.txt
   std::filesystem::path oxts_root;             ///< Contains data/ and timestamps.txt
+
+  /// Angle (deg) every point is raised by on load. Compensates the known intrinsic bias of
+  /// KITTI's HDL-64E, for which KISS-ICP uses 0.205; 0 leaves points untouched.
+  double vertical_angle_offset_deg{0.0};
 };
+
+/// @brief Rotate a sensor-frame point upward about the horizontal axis perpendicular to its
+/// bearing, preserving its range. Points on the vertical axis are returned unchanged.
+slam_stack::data_types::PointXYZ_I correctVerticalAngle(
+    const slam_stack::data_types::PointXYZ_I& point, double offset_rad);
 
 /// @brief Loads a KITTI raw drive's Velodyne scans, paired with their scan-timing
 /// windows and OXTS frames, so a deskew step can use them together.

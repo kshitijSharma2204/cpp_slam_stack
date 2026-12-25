@@ -1,12 +1,36 @@
 #include "DataLoader.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <numbers>
 
 #include "kitti/OxtsLoader.hpp"
 #include "kitti/TimestampParser.hpp"
 
 namespace slam_stack::data_loader {
+
+slam_stack::data_types::PointXYZ_I correctVerticalAngle(
+    const slam_stack::data_types::PointXYZ_I& point, double offset_rad) {
+  const double x = point.x;
+  const double y = point.y;
+  const double z = point.z;
+  const double horizontal = std::hypot(x, y);
+  if (horizontal < 1e-6) {
+    return point;
+  }
+
+  // Raising the elevation is a 2D rotation in the (horizontal, z) plane.
+  const double c = std::cos(offset_rad);
+  const double s = std::sin(offset_rad);
+  const double scale = (c * horizontal - s * z) / horizontal;
+
+  slam_stack::data_types::PointXYZ_I corrected = point;
+  corrected.x = static_cast<float>(x * scale);
+  corrected.y = static_cast<float>(y * scale);
+  corrected.z = static_cast<float>(s * horizontal + c * z);
+  return corrected;
+}
 
 DataLoader::DataLoader(DatasetPaths paths) : paths_{std::move(paths)} {}
 
@@ -104,13 +128,14 @@ std::optional<slam_stack::data_types::LidarScan> DataLoader::loadScan(uint32_t i
   scan.window = windows_[index];
   scan.oxts = oxts_frames_[index];
   scan.points.reserve(num_points);
+  const double offset_rad = paths_.vertical_angle_offset_deg * std::numbers::pi / 180.0;
   for (std::size_t i = 0; i < num_points; ++i) {
     slam_stack::data_types::PointXYZ_I p;
     p.x = buf[i * 4 + 0];
     p.y = buf[i * 4 + 1];
     p.z = buf[i * 4 + 2];
     p.intensity = buf[i * 4 + 3];
-    scan.points.push_back(p);
+    scan.points.push_back(offset_rad == 0.0 ? p : correctVerticalAngle(p, offset_rad));
   }
   return scan;
 }
