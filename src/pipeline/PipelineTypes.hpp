@@ -14,6 +14,8 @@
 #include <chrono>
 #include <cstddef>
 
+#include "mapping/KeyframeStore.hpp"
+
 namespace slam_stack::pipeline {
 
 /// @brief Aggregated timing statistics for a pipeline stage.
@@ -82,5 +84,9 @@ struct PipelineParams {
   /// both grow without bound over a drive; only consumers that replay them need these.
   bool record_map_updates{false};
   bool record_raw_scans{false};  ///< See record_map_updates.
+
+  /// Keep sparse keyframes for a SLAM back end; memory grows with distance, not scan count.
+  bool record_keyframes{false};
+  mapping::KeyframeParams keyframe_params{};  ///< Used when record_keyframes is set.
 };
 }  // namespace slam_stack::pipeline

@@ -67,4 +67,8 @@ const std::vector<std::vector<data_types::PointXYZ_I>>& PipelineRunner::mapUpdat
 const std::vector<std::vector<data_types::PointXYZ_I>>& PipelineRunner::rawScans() const {
   return consumer_.rawScans();
 }
+
+const std::vector<mapping::Keyframe>& PipelineRunner::keyframes() const {
+  return consumer_.keyframes();
+}
 }  // namespace slam_stack::pipeline

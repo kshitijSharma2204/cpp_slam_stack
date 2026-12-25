@@ -17,6 +17,7 @@
 
 #include "deskew/Deskew.hpp"
 #include "kitti/DataTypes.hpp"
+#include "mapping/KeyframeStore.hpp"
 #include "odometry/Odometry.hpp"
 #include "pipeline/BoundedQueue.hpp"
 #include "pipeline/PipelineTypes.hpp"
@@ -57,6 +58,10 @@ class Consumer {
   /// unless PipelineParams::record_raw_scans is set.
   const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
 
+  /// @brief Selected keyframes; same precondition as trajectory(). Empty unless
+  /// PipelineParams::record_keyframes is set.
+  const std::vector<mapping::Keyframe>& keyframes() const;
+
  private:
   BoundedQueue<data_types::LidarScan>& queue_;  ///< Shared handoff queue from Producer.
   std::mutex& stats_mutex_;                     ///< Guards stats_, shared with Producer.
@@ -65,6 +70,7 @@ class Consumer {
   preprocessor::Preprocessor preprocessor_;     ///< Invalid/range/voxel filtering.
   deskew::Deskew deskew_;                       ///< Motion-distortion correction.
   odometry::Odometry odometry_;                 ///< Scan-to-map pose estimation.
+  mapping::KeyframeStore keyframe_store_;       ///< Sparse poses and scans for a back end.
   std::vector<Sophus::SE3d> trajectory_;        ///< Estimated poses, in scan order.
   std::vector<std::vector<data_types::PointXYZ_I>> map_updates_;  ///< Per-scan map insertions.
   std::vector<std::vector<data_types::PointXYZ_I>> raw_scans_;    ///< Per-scan raw points.
