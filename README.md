@@ -1,8 +1,9 @@
-# Project - KITTI C++ LiDAR (-IMU) Odometry/SLAM Stack
+# Project - KITTI C++ LiDAR SLAM Stack
 
 This project replays a KITTI raw drive through a bounded, multithreaded pipeline, and
 estimates the vehicle's trajectory along the way using a KISS-ICP-style scan-to-map
-LiDAR odometry front end. It can then evaluate that estimate against ground truth,
+LiDAR odometry front end. An optional back end closes loops and corrects the trajectory
+and map. It can then evaluate that estimate against ground truth,
 and play the whole thing back live in an Open3D viewer.
 
 Goal
@@ -10,7 +11,8 @@ Goal
 - deterministic KITTI replay
 - a bounded multithreaded pipeline
 - LiDAR preprocessing and odometry
-- later: IMU fusion / ESKF (optional SLAM) - see [Future Scope](#future-scope)
+- loop closure and pose-graph optimization, run once after the drive
+- later: IMU fusion / ESKF - see [Future Scope](#future-scope)
 
 Constraints
 -----------
@@ -80,7 +82,7 @@ flowchart TB
 
     subgraph ConsumerThread["Consumer thread"]
         PP["Preprocessor<br/>reject invalid points -&gt; range filter -&gt; voxel downsample"]
-        DS["Deskew<br/>undistort scan using OXTS velocity"]
+        DS["Deskew (optional, off by default)<br/>undistort scan using OXTS velocity"]
         OD["Odometry<br/>scan-to-map ICP against a VoxelMap"]
     end
 
@@ -110,6 +112,9 @@ flowchart TB
 | `src/odometry/` | KISS-ICP-style scan-to-map odometry: `VoxelMap`, adaptive threshold, registration |
 | `src/pipeline/` | `Producer`/`Consumer` worker threads, bounded queue, `PipelineRunner` orchestration |
 | `src/replay/` | `ReplayClock`/`ReplayScheduler` - paces scan delivery by original capture timestamps |
+| `src/mapping/` | `KeyframeStore`: sparse poses and thinned scans for the SLAM back end; `MapExport`: PLY output |
+| `src/loop_closure/` | `ScanContext` place descriptor; `LoopDetector`: finds revisits and verifies them with ICP |
+| `src/pose_graph/` | `PoseGraph`: robust SE(3) optimizer; `TrajectoryCorrection`: applies its result to every scan |
 | `src/evaluation/` | `TrajectoryIO` (KITTI pose format) and `TrajectoryEvaluator` (relative pose error) |
 | `src/config/` | Dataset path configuration (`dataset_config.json`) |
 | `apps/` | `run_odometry` (headless) and `visualize_odometry` (Open3D viewer) |
@@ -123,7 +128,8 @@ sequence:
 
 1. **Config lookup.** `ConfigReader` looks up the sequence id you passed (`--seq 00`)
    in `dataset_config.json` and resolves it to that drive's Velodyne and OXTS
-   folders.
+   folders. The optional `vertical_angle_offset_deg` key raises every point by that
+   angle on load; 0.205 compensates the known HDL-64E bias in KITTI, as KISS-ICP does.
 2. **Two threads start.** `PipelineRunner` spins up a producer thread and a consumer
    thread, connected by a bounded queue with a fixed capacity. If the consumer ever
    falls behind, the producer just blocks instead of piling scans up in memory,
@@ -136,19 +142,19 @@ sequence:
 4. **Consumer: filter.** For each scan popped off the queue, `Preprocessor` runs
    three filters in order: drop invalid returns, drop points outside the sensor's
    usable range, then voxel-downsample what's left.
-5. **Consumer: deskew.** A Velodyne sweep isn't captured instantaneously, so
-   `Deskew` re-expresses every point as if the whole scan happened at one instant,
-   using the OXTS-reported velocity integrated over each point's actual capture
-   offset within the sweep.
+5. **Consumer: deskew (off by default).** `Deskew` can re-express every point as if
+   the whole scan happened at one instant, using the OXTS-reported velocity. It derives
+   each point's capture time from its index, but KITTI stores points ring by ring, and
+   `_sync` drives are understood to be motion-compensated already. Enabling it on these
+   drives measurably increases drift, so it stays behind `PipelineParams::enable_deskew`.
 6. **Consumer: odometry.** `Odometry::processScan` registers the cleaned, deskewed
    scan against its own running `VoxelMap` (scan-to-map ICP, KISS-ICP style, with
    an adaptive correspondence threshold), inserts the scan's points into that map,
    and records the new estimated pose.
-7. **Results accumulate in memory.** Every scan's pose goes into the trajectory, and
-   every scan's newly-inserted map points go into the map updates. This happens for
-   both binaries the same way; `run_odometry` just never reads the map side of it,
-   which is why the map never actually gets written to disk today (see
-   [Future Scope](#future-scope)).
+7. **Results accumulate in memory.** Every scan's pose goes into the trajectory.
+   Per-scan points are kept only when asked for (`PipelineParams::record_map_updates` /
+   `record_raw_scans`), since they grow without bound over a drive: `visualize_odometry`
+   records the kind its render mode needs, and `run_odometry` records neither.
 8. **What each binary does with that:**
    - `run_odometry` waits for both threads to finish, writes the whole trajectory
      out to `--out` in KITTI pose format, and, if you passed `--gt`/`--calib`,
@@ -163,6 +169,7 @@ sequence:
 ```
 run_odometry --config <dataset_config.json> --seq <id> --out <trajectory.txt>
              [--gt <ground_truth_poses.txt>] [--calib <calib_velo_to_cam.txt>]
+             [--slam-out <trajectory.txt>] [--map-out <map.ply>]
              [--start <index>] [--end <index>]
 ```
 
@@ -170,9 +177,13 @@ run_odometry --config <dataset_config.json> --seq <id> --out <trajectory.txt>
   process.
 - `--gt`/`--calib` are optional and only used together, to evaluate the estimate
   against ground truth (see [Evaluation Methodology](#evaluation-methodology)).
+- `--slam-out`/`--map-out` run loop closure once after the last scan, then write the
+  corrected trajectory and/or keyframe map. `--out` always holds plain odometry, and with
+  ground truth both are evaluated.
 - **Output:** it prints processed/failed scan counts, writes the trajectory to
   `--out`, and, if you gave it `--gt`/`--calib`, also prints the mean/RMSE relative
-  translation error (m) and mean relative rotation error (deg).
+  translation error (m), mean relative rotation error (deg), KITTI segment drift
+  (% and deg/100 m), and absolute trajectory error (m).
 
 ### `visualize_odometry` - interactive Open3D window, same pipeline
 
@@ -260,6 +271,11 @@ absolute-position overlay would look offset (see the frame re-anchoring note in
 `scripts/plot_trajectory.py`'s `load_gt_translations_in_velo_frame` if you want the
 details).
 
+Per-step error hides accumulated drift, so two more metrics are reported. **KITTI
+segment drift** is the relative error over 100-800 m segments divided by their length,
+sampled as in the KITTI devkit. **Absolute trajectory error (ATE)** is the position RMSE
+after the best rigid alignment to ground truth; loop closure should mainly improve this one.
+
 **Frame-count caveat:** KITTI's raw drive folders and its curated odometry-benchmark
 ground truth aren't always frame-for-frame identical, since the benchmark sometimes
 trims a few frames off the end of the corresponding raw drive. `run_odometry` just
@@ -269,48 +285,61 @@ N poses" line if you're expecting N to exactly match your scan count.
 
 ## Known Limitations
 
-This is pure LiDAR odometry: scan-to-map ICP with no loop closure or backend
-optimization behind it. That means estimation error just **accumulates
-monotonically** over the course of a run, and nothing here corrects it today:
-
-- **Trajectory drift.** Small per-step errors (a few centimeters of translation,
-  a fraction of a degree of rotation) compound over long/looping drives.
-  Rotation error matters disproportionately: a small heading bias grows into a
-  lateral position error proportional to distance traveled.
-- **Map inherits the same drift**, since every scan is inserted into the map at
-  its *estimated* pose. On a sequence with a loop, this shows up as visible
-  ghosting/double walls where the return pass doesn't overlay the first pass of
-  the same physical location.
-- **No absolute correction.** Nothing here, whether that's GPS, map-matching, or
-  loop closure, ever bounds the drift, so it just keeps growing with distance. That's
-  a real problem if this trajectory is ever used for anything ADAS-style over more
-  than a short distance.
+- **Drift between loops.** Loop closure only corrects drift where the vehicle returns to
+  a place it has seen. A drive that never revisits anything gets no correction, and its
+  error keeps growing with distance.
+- **Offline back end.** Loops are detected and optimized once, after the last scan, so the
+  live pose from odometry is never corrected mid-drive. `visualize_odometry` shows odometry
+  only, including its ghosting on revisited streets.
+- **No absolute correction.** Nothing ties the result to GPS or a prior map.
+- **Loop thresholds** in `LoopDetectorParams` were checked on sequence 05 and then tested
+  unchanged on 00. Other environments or sensors may need different values.
 
 ## Future Scope
 
-Ranked by how directly they address the drift/ghosting above:
-
-1. **Loop closure + pose-graph backend** - detect revisited places (e.g. scan-
-   context descriptors) and add a correcting constraint, turning odometry into
-   actual SLAM. Directly fixes the ghosting described above.
-2. **IMU fusion via ESKF** - already flagged in the project Goal above; smooths
-   the per-scan estimate and reduces the rotation error that's the main drift
-   driver, but doesn't bound long-term drift by itself.
-3. **Absolute correction** (GPS/RTK or map-relative localization) - the piece
-   that actually bounds drift to a fixed uncertainty instead of letting it grow
-   with distance, which matters if this trajectory is ever consumed by an
-   ADAS-style downstream consumer.
-4. **Multi-sequence regression benchmark** - script `run_odometry` + evaluation
-   across every configured sequence and report per-sequence error, so future
-   changes to steps 1–3 can be checked for regressions rather than eyeballed.
-5. **Map export** - `run_odometry` accumulates a map internally
-   (`Consumer::map_updates_`) but never writes it out; exporting it (e.g. as a
-   `.pcd`/`.ply`) would let the accumulated map be inspected or reused without
-   `visualize_odometry`.
+1. **Live loop closure** - run the back end on its own thread during the drive. Loop
+   detection is the slow part (ICP on every candidate), so it needs to get cheaper first.
+2. **IMU fusion via ESKF** - reduces the per-scan rotation error that drives drift between
+   loops. KITTI `_sync` drives only carry ~10 Hz IMU data; the unsynced ones have 100 Hz.
+3. **Absolute correction** (GPS/RTK or map-relative localization) - bounds drift even
+   without revisits.
+4. **Multi-sequence regression benchmark** - script `run_odometry` + evaluation across
+   every configured sequence, so changes can be checked for regressions.
 
 ## Results
 
 _Numbers and media below are from actual runs._
+
+### Loop closure
+
+Produced by adding `--slam-out` and `--map-out` to the `run_odometry` command, for example:
+
+```bash
+./build/release/run_odometry --config src/config/dataset_config.json --seq 00 \
+  --out results/seq_00/trajectory_00.txt \
+  --slam-out results/seq_00/trajectory_slam_00.txt --map-out results/seq_00/map_slam_00.ply \
+  --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt
+python3 scripts/plot_trajectory.py results/seq_00/trajectory_00.txt:odometry \
+  results/seq_00/trajectory_slam_00.txt:loop-closed --gt <poses>/00.txt \
+  --calib <calib>/calib_velo_to_cam.txt --output results/seq_00/loop_closure_00.png
+```
+
+Trajectories and maps are gitignored because of their size, so regenerate them locally. Revisit error compares the estimated and true
+relative pose at places visited twice.
+
+| | Seq 00 odometry | Seq 00 loop-closed | Seq 05 odometry | Seq 05 loop-closed |
+|---|---|---|---|---|
+| Absolute trajectory error, RMSE (m) | 5.19 | **1.36** | 2.74 | **0.79** |
+| Mean revisit error (m) | 7.97 | **0.78** | 4.51 | **0.23** |
+| KITTI translation drift (%) | 0.716 | **0.693** | 0.629 | **0.562** |
+| KITTI rotation drift (deg/100 m) | 0.393 | **0.343** | 0.340 | **0.279** |
+
+![Sequence 00: odometry and loop-closed trajectories vs. ground truth](results/seq_00/loop_closure_00.png)
+![Sequence 05: odometry and loop-closed trajectories vs. ground truth](results/seq_05/loop_closure_05.png)
+
+The remaining revisit error on sequence 00 appears to be mostly ground truth. In 37 sampled
+loops that disagreed with it by over 0.6 m, a median 74% of structure points lay within
+25 cm of the map at the ICP pose, against 19% at the ground-truth pose.
 
 ### Sequence 00
 
@@ -324,20 +353,21 @@ _Numbers and media below are from actual runs._
 
   | Metric | Value |
   |---|---|
-  | Mean relative translation error (m) | 0.0318695 |
-  | RMSE relative translation error (m) | 0.0406346 |
-  | Mean relative rotation error (deg) | 0.110326 |
+  | Mean relative translation error (m) | 0.0301007 |
+  | RMSE relative translation error (m) | 0.0367493 |
+  | Mean relative rotation error (deg) | 0.0980364 |
+  | KITTI translation drift (%) | 0.716 |
+  | KITTI rotation drift (deg/100 m) | 0.393 |
+  | Absolute trajectory error, RMSE (m) | 5.19 |
 
 - **Per-step error plot** (translation and rotation error at every scan, against the
   mean/RMSE lines above):
 
   ![Sequence 00: per-step translation and rotation error vs. ground truth](results/seq_00/evaluation_metrics_00.png)
 
-  Two outliers worth explaining, both traced to `Odometry::processScan`:
+  Outliers worth explaining:
 
-  - **The huge spike at the start:** scan 2 has no prior motion to predict from, so
-    it starts ICP from a zero-motion guess with the adaptive threshold still at its floor.
-  - **The smaller periodic spikes:** these line up with sharp turns, where actual motion
+  - **Periodic spikes:** these line up with sharp turns, where actual motion
     departs most from the constant-velocity prediction (see [Known Limitations](#known-limitations)).
 
   Generated with:
@@ -357,7 +387,8 @@ _Numbers and media below are from actual runs._
     --gt <poses>/00.txt --calib <calib>/calib_velo_to_cam.txt \
     --output results/seq_00/gt_vs_kiss_icp_00.png
   ```
-- **Visualizer capture** (accumulated map, turbo height colormap, white trajectory,
+- **Visualizer capture** (recorded before loop closure was added, so it shows odometry only;
+  accumulated map, turbo height colormap, white trajectory,
   angle camera):
 
   ![Sequence 00: accumulated map and trajectory in visualize_odometry](results/seq_00/lidar_odometry_and_map_visualized_00.gif)
@@ -377,6 +408,19 @@ _Numbers and media below are from actual runs._
 
   </details>
 
+### Sequence 05
+
+- **Processed scans:** 2762 (0 load failures) · **Evaluated over:** 2761 poses
+- **Metrics:**
+
+  | Metric | Value |
+  |---|---|
+  | Mean relative translation error (m) | 0.0222593 |
+  | RMSE relative translation error (m) | 0.025211 |
+  | Mean relative rotation error (deg) | 0.0645978 |
+  | KITTI translation drift (%) | 0.629 |
+  | KITTI rotation drift (deg/100 m) | 0.340 |
+  | Absolute trajectory error, RMSE (m) | 2.74 |
 
 ## Development
 
