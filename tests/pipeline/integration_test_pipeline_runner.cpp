@@ -117,6 +117,33 @@ TEST(PipelineRunnerIntegration, ProcessesSyntheticDatasetAndCollectsStats) {
   EXPECT_EQ(stats.load_latency.sample_count, 6u);
   EXPECT_EQ(stats.queue_wait_latency.sample_count, 6u);
   EXPECT_EQ(stats.process_latency.sample_count, 6u);
+
+  // Per-scan point recording is opt-in, so a default run keeps only the trajectory.
+  EXPECT_EQ(runner.trajectory().size(), 6u);
+  EXPECT_TRUE(runner.mapUpdates().empty());
+  EXPECT_TRUE(runner.rawScans().empty());
+}
+
+TEST(PipelineRunnerIntegration, RecordsPerScanPointsWhenEnabled) {
+  const fs::path root = fs::temp_directory_path() / "slam_stack_pipeline_record";
+  const auto paths = make_dataset(root, 4, std::chrono::milliseconds(1));
+
+  slam_stack::data_loader::DataLoader loader(paths);
+  slam_stack::replay::ReplayClock clock(1000.0);
+  slam_stack::pipeline::PipelineParams params{2, 0, 0};
+  params.record_map_updates = true;
+  params.record_raw_scans = true;
+  slam_stack::pipeline::PipelineRunner runner(
+      loader, clock, params,
+      slam_stack::preprocessor::PreprocessorParams{0.0f, 0.0f, 0.0f, false, false, false},
+      slam_stack::odometry::OdometryParams{1.0f, 100.0f, 0.1f});
+
+  runner.start();
+  runner.join();
+
+  ASSERT_EQ(runner.mapUpdates().size(), 4u);
+  ASSERT_EQ(runner.rawScans().size(), 4u);
+  EXPECT_EQ(runner.rawScans().front().size(), 1u);
 }
 
 TEST(PipelineRunnerIntegration, RequestStopTerminatesRunCleanly) {

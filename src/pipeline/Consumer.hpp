@@ -25,12 +25,13 @@
 
 namespace slam_stack::pipeline {
 
-/// @brief Runs each queued scan through preprocess -> deskew -> odometry.
+/// @brief Runs each queued scan through preprocess -> deskew (optional) -> odometry.
 class Consumer {
  public:
   /// @brief Construct with the shared queue/stats state and filter/odometry config.
   Consumer(BoundedQueue<data_types::LidarScan>& queue, std::mutex& stats_mutex,
-           PipelineStats& stats, const preprocessor::PreprocessorParams& preprocessor_params,
+           PipelineStats& stats, const PipelineParams& pipeline_params,
+           const preprocessor::PreprocessorParams& preprocessor_params,
            const odometry::OdometryParams& odometry_params);
 
   Consumer(const Consumer&) = delete;
@@ -47,17 +48,20 @@ class Consumer {
   const std::vector<Sophus::SE3d>& trajectory() const;
 
   /// @brief World-frame points each scan added to the map; same precondition as
-  /// trajectory(), and map_updates()[i] pairs with trajectory()[i].
+  /// trajectory(), and mapUpdates()[i] pairs with trajectory()[i]. Empty unless
+  /// PipelineParams::record_map_updates is set.
   const std::vector<std::vector<data_types::PointXYZ_I>>& mapUpdates() const;
 
   /// @brief Each scan's raw sensor-local points, preserving the Velodyne's per-ring
-  /// structure that mapUpdates() discards; same precondition as trajectory().
+  /// structure that mapUpdates() discards; same precondition as trajectory(). Empty
+  /// unless PipelineParams::record_raw_scans is set.
   const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
 
  private:
   BoundedQueue<data_types::LidarScan>& queue_;  ///< Shared handoff queue from Producer.
   std::mutex& stats_mutex_;                     ///< Guards stats_, shared with Producer.
   PipelineStats& stats_;                        ///< Shared instrumentation counters.
+  const PipelineParams params_;                 ///< Deskew and recording switches.
   preprocessor::Preprocessor preprocessor_;     ///< Invalid/range/voxel filtering.
   deskew::Deskew deskew_;                       ///< Motion-distortion correction.
   odometry::Odometry odometry_;                 ///< Scan-to-map pose estimation.
