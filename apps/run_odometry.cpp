@@ -12,12 +12,10 @@
  */
 
 #include <algorithm>
-#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "config/ConfigReader.hpp"
@@ -25,12 +23,11 @@
 #include "evaluation/TrajectoryIO.hpp"
 #include "kitti/CalibParser.hpp"
 #include "kitti/DataLoader.hpp"
-#include "loop_closure/LoopDetector.hpp"
+#include "loop_closure/SlamBackEnd.hpp"
 #include "mapping/MapExport.hpp"
 #include "odometry/Odometry.hpp"
 #include "pipeline/PipelineRunner.hpp"
 #include "pipeline/PipelineTypes.hpp"
-#include "pose_graph/TrajectoryCorrection.hpp"
 #include "preprocessor/PreprocessorTypes.hpp"
 #include "replay/ReplayClock.hpp"
 
@@ -118,51 +115,6 @@ std::optional<CliArgs> parseArgs(int argc, char** argv) {
   return args;
 }
 
-/// @brief Loop-closed poses: one per scan, and one per keyframe.
-struct SlamResult {
-  std::vector<Sophus::SE3d> trajectory;      ///< Corrected pose of every scan.
-  std::vector<Sophus::SE3d> keyframe_poses;  ///< Corrected pose of every keyframe.
-};
-
-/// @brief Detects loops and optimizes the pose graph; returns nullopt if that fails.
-std::optional<SlamResult> closeLoops(const std::vector<Sophus::SE3d>& trajectory,
-                                     const std::vector<slam_stack::mapping::Keyframe>& keyframes) {
-  // ICP between two visits is less certain than odometry between adjacent keyframes.
-  constexpr slam_stack::pose_graph::EdgeNoise kLoopNoise{0.1, 0.005};
-
-  const auto start = std::chrono::steady_clock::now();
-  const auto loops = slam_stack::loop_closure::detectLoops(keyframes);
-  const auto detected = std::chrono::steady_clock::now();
-
-  auto graph = slam_stack::pose_graph::buildOdometryGraph(keyframes, {});
-  for (const auto& loop : loops) {
-    if (!graph.addLoopEdge(loop.from, loop.to, loop.from_T_to, kLoopNoise)) {
-      return std::nullopt;
-    }
-  }
-  const auto result = graph.optimize();
-  const auto optimized = std::chrono::steady_clock::now();
-  if (!result.success) {
-    return std::nullopt;
-  }
-
-  const auto kept = std::count_if(result.loop_weights.begin(), result.loop_weights.end(),
-                                  [](double weight) { return weight > 0.5; });
-  std::cout << "Loops:           " << loops.size() << " verified, " << kept
-            << " kept by the optimizer\n"
-            << "Loop detection:  " << std::chrono::duration<double>(detected - start).count()
-            << " s\n"
-            << "Optimization:    " << std::chrono::duration<double>(optimized - detected).count()
-            << " s\n";
-
-  auto corrected =
-      slam_stack::pose_graph::correctTrajectory(trajectory, keyframes, graph.poses());
-  if (!corrected) {
-    return std::nullopt;
-  }
-  return SlamResult{std::move(*corrected), graph.poses()};
-}
-
 /// @brief Prints every trajectory metric against ground truth in the same frame.
 void printEvaluation(const std::string& label, const std::vector<Sophus::SE3d>& trajectory,
                      const std::vector<Sophus::SE3d>& ground_truth) {
@@ -243,13 +195,17 @@ int main(int argc, char** argv) {
   slam_stack::evaluation::writeKittiPoses(trajectory, args->output_trajectory);
   std::cout << "Wrote " << trajectory.size() << " poses to " << args->output_trajectory << "\n";
 
-  std::optional<SlamResult> slam;
+  std::optional<slam_stack::loop_closure::SlamResult> slam;
   if (args->slam_output || args->map_output) {
-    slam = closeLoops(trajectory, runner.keyframes());
+    slam = slam_stack::loop_closure::closeLoops(trajectory, runner.keyframes());
     if (!slam) {
       std::cerr << "Loop closure failed; only the odometry trajectory was written.\n";
       return EXIT_FAILURE;
     }
+    std::cout << "Loops:           " << slam->loops_verified << " verified, " << slam->loops.size()
+              << " kept by the optimizer\n"
+              << "Loop detection:  " << slam->detection_seconds << " s\n"
+              << "Optimization:    " << slam->optimization_seconds << " s\n";
     if (args->slam_output) {
       slam_stack::evaluation::writeKittiPoses(slam->trajectory, *args->slam_output);
       std::cout << "Wrote loop-closed trajectory to " << *args->slam_output << "\n";
