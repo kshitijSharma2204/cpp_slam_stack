@@ -6,10 +6,12 @@ LiDAR odometry front end. An optional back end closes loops and corrects the tra
 and map. It can then evaluate that estimate against ground truth,
 and play the finished run back in an Open3D viewer.
 
-![Sequence 00: loop closure pulling a doubled street back into one](results/seq_00/loop_closure_00.gif)
+[![Sequence 00: loop closure pulling a doubled street back into one](results/seq_00/loop_closure_00.gif)](https://youtu.be/9lAJTbg0weo)
 
 _KITTI sequence 00. Odometry drift drew this street twice; loop closure merges the two copies,
 then the camera pulls back to the whole corrected map._
+
+**Full videos (60 s each):** [Sequence 00](https://youtu.be/9lAJTbg0weo) · [Sequence 05](https://youtu.be/_e91abNOK60)
 
 | Absolute trajectory error (RMSE) | Odometry | Loop-closed |
 |---|---|---|
@@ -396,7 +398,8 @@ Sequence 05:
 
 These come from the `--loop-closure` ending of `visualize_odometry`, rendered offline at a
 fixed frame rate. Points are colored by height, so mismatched colors on one street are
-vertical drift.
+vertical drift. The full drives are on YouTube: [sequence 00](https://youtu.be/9lAJTbg0weo) and
+[sequence 05](https://youtu.be/_e91abNOK60).
 
 **Trajectories against ground truth:**
 
@@ -459,7 +462,7 @@ loops that disagreed with it by over 0.6 m, a median 74% of structure points lay
 
   ![Sequence 00: accumulated map and trajectory in visualize_odometry](results/seq_00/lidar_odometry_and_map_visualized_00.gif)
 
-  **Full video:**
+  **Full odometry-only video:**
 
   [![KISS-ICP KITTI Seq 00](https://img.youtube.com/vi/KpuFt6l73v8/0.jpg)](https://youtu.be/KpuFt6l73v8)
 
