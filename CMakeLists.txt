@@ -11,6 +11,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
 option(ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+option(BUILD_VISUALIZER "Build visualize_odometry, which compiles Open3D from source" ON)
 
 if (ENABLE_TSAN AND (ENABLE_ASAN OR ENABLE_UBSAN))
   message(FATAL_ERROR "TSan cannot be combined with ASan/UBSan. Use a separate preset.")
@@ -108,18 +109,20 @@ add_subdirectory(thirdparty/eigen)
 add_subdirectory(thirdparty/sophus)
 add_subdirectory(thirdparty/robin-map)
 
-# Open3D: force its build options before add_subdirectory() runs, since option()
-# inside Open3D's own CMakeLists only takes effect if the cache variable isn't
-# already set. BUILD_GUI is off because it pulls in Filament, whose prebuilt binary
-# requires libc++ (not installed on this system) - the classic Visualizer API we use
-# for point-cloud/trajectory rendering lives in a separate module and doesn't need it.
-set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(BUILD_PYTHON_MODULE OFF CACHE BOOL "" FORCE)
-set(BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
-set(BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
-set(BUILD_CUDA_MODULE OFF CACHE BOOL "" FORCE)
-set(BUILD_GUI OFF CACHE BOOL "" FORCE)
-add_subdirectory(thirdparty/open3d)
+if(BUILD_VISUALIZER)
+  # Open3D: force its build options before add_subdirectory() runs, since option()
+  # inside Open3D's own CMakeLists only takes effect if the cache variable isn't
+  # already set. BUILD_GUI is off because it pulls in Filament, whose prebuilt binary
+  # requires libc++ (not installed on this system) - the classic Visualizer API we use
+  # for point-cloud/trajectory rendering lives in a separate module and doesn't need it.
+  set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(BUILD_PYTHON_MODULE OFF CACHE BOOL "" FORCE)
+  set(BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+  set(BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+  set(BUILD_CUDA_MODULE OFF CACHE BOOL "" FORCE)
+  set(BUILD_GUI OFF CACHE BOOL "" FORCE)
+  add_subdirectory(thirdparty/open3d)
+endif()
 
 # Sophus's own headers trigger -Wgnu-zero-variadic-macro-arguments under this project's
 # -Wpedantic -Werror. Treat its include directories as system includes so the compiler
@@ -129,11 +132,13 @@ set_target_properties(sophus PROPERTIES
   INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${SOPHUS_INTERFACE_INCLUDES}"
 )
 
-# Same treatment for Open3D's headers, for the same reason.
-get_target_property(OPEN3D_INTERFACE_INCLUDES Open3D INTERFACE_INCLUDE_DIRECTORIES)
-set_target_properties(Open3D PROPERTIES
-  INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${OPEN3D_INTERFACE_INCLUDES}"
-)
+if(BUILD_VISUALIZER)
+  # Same treatment for Open3D's headers, for the same reason.
+  get_target_property(OPEN3D_INTERFACE_INCLUDES Open3D INTERFACE_INCLUDE_DIRECTORIES)
+  set_target_properties(Open3D PROPERTIES
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${OPEN3D_INTERFACE_INCLUDES}"
+  )
+endif()
 
 # Eigen's TridiagonalEigenSolver.h has an assert-only variable that becomes unused
 # once NDEBUG strips the assert - only visible in Release builds (-DNDEBUG). Same fix.
@@ -216,13 +221,15 @@ gtest_discover_tests(integration_tests)
 add_executable(run_odometry apps/run_odometry.cpp)
 target_link_libraries(run_odometry PRIVATE slam_stack_core)
 
-add_executable(visualize_odometry apps/visualize_odometry.cpp)
-target_link_libraries(visualize_odometry PRIVATE slam_stack_core Open3D::Open3D)
-# Open3D's static-library build (our config: BUILD_SHARED_LIBS=OFF, BUILD_PYTHON_MODULE=OFF)
-# compiles itself with -fsanitize=safe-stack (see Open3DMakeHardeningFlags.cmake). That flag
-# must also reach this executable's own link step, or __safestack_unsafe_stack_ptr - defined
-# by the safe-stack runtime the flag pulls in - is left undefined.
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  target_compile_options(visualize_odometry PRIVATE -fsanitize=safe-stack)
-  target_link_options(visualize_odometry PRIVATE -fsanitize=safe-stack)
+if(BUILD_VISUALIZER)
+  add_executable(visualize_odometry apps/visualize_odometry.cpp)
+  target_link_libraries(visualize_odometry PRIVATE slam_stack_core Open3D::Open3D)
+  # Open3D's static-library build (our config: BUILD_SHARED_LIBS=OFF, BUILD_PYTHON_MODULE=OFF)
+  # compiles itself with -fsanitize=safe-stack (see Open3DMakeHardeningFlags.cmake). That flag
+  # must also reach this executable's own link step, or __safestack_unsafe_stack_ptr - defined
+  # by the safe-stack runtime the flag pulls in - is left undefined.
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(visualize_odometry PRIVATE -fsanitize=safe-stack)
+    target_link_options(visualize_odometry PRIVATE -fsanitize=safe-stack)
+  endif()
 endif()

@@ -492,6 +492,10 @@ loops that disagreed with it by over 0.6 m, a median 74% of structure points lay
 
 ### Build & Test (CMake Presets)
 
+Most of the build time is Open3D, which only `visualize_odometry` uses. Add
+`-DBUILD_VISUALIZER=OFF` to a configure command to skip both. CI does this, so it does not
+check that the viewer compiles.
+
 #### Debug
 ```bash
 cmake --preset debug
