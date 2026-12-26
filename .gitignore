@@ -33,6 +33,7 @@ scripts/__pycache__/
 # Video lives on YouTube instead; see README results section.
 results/**/*.mp4
 results/**/*.txt
+results/**/*.ply
 
 # config paths for dataset
 src/config/dataset_config.json
