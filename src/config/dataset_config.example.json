@@ -2,7 +2,8 @@
     "kitti": {
         "00": {
             "velodyne_points_root": "kitti/raw_data/2011_10_03/2011_10_03_drive_0027_sync/velodyne_points",
-            "oxts_root": "kitti/raw_data/2011_10_03/2011_10_03_drive_0027_sync/oxts"
+            "oxts_root": "kitti/raw_data/2011_10_03/2011_10_03_drive_0027_sync/oxts",
+            "vertical_angle_offset_deg": 0.205
         }
     }
 }

@@ -14,6 +14,8 @@
 #include <chrono>
 #include <cstddef>
 
+#include "mapping/KeyframeStore.hpp"
+
 namespace slam_stack::pipeline {
 
 /// @brief Aggregated timing statistics for a pipeline stage.
@@ -72,5 +74,19 @@ struct PipelineParams {
   std::size_t capacity;     ///< Maximum number of scans buffered between producer and consumer.
   std::size_t start_index;  ///< Start index (inclusive) for replay.
   std::size_t end_index;  ///< End index (exclusive) for replay; 0 means process until sequence end.
+
+  /// Motion-correct scans before odometry. Off by default: KITTI "_sync" scans are already
+  /// motion-compensated, and Deskew's index-based timing assumes points in capture order,
+  /// whereas KITTI stores them ring by ring. Enabling it on that data increases drift.
+  bool enable_deskew{false};
+
+  /// Keep every scan's points in memory for mapUpdates()/rawScans(). Off by default since
+  /// both grow without bound over a drive; only consumers that replay them need these.
+  bool record_map_updates{false};
+  bool record_raw_scans{false};  ///< See record_map_updates.
+
+  /// Keep sparse keyframes for a SLAM back end; memory grows with distance, not scan count.
+  bool record_keyframes{false};
+  mapping::KeyframeParams keyframe_params{};  ///< Used when record_keyframes is set.
 };
 }  // namespace slam_stack::pipeline

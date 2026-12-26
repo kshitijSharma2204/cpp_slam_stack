@@ -25,7 +25,7 @@ namespace slam_stack::odometry {
 struct OdometryParams {
   float voxel_size;     ///< Base voxel size v; map/registration voxel sizes scale from it.
   float max_range;      ///< Sensor's max range r_max, for map pruning and threshold updates.
-  float min_threshold;  ///< AdaptiveThreshold's minimum correspondence distance.
+  float min_threshold;  ///< Smallest model deviation AdaptiveThreshold records.
 };
 
 /// @brief Estimates sensor pose scan by scan via point-to-map ICP, growing its own

@@ -11,6 +11,7 @@
  *
  */
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
@@ -22,6 +23,8 @@
 #include "evaluation/TrajectoryIO.hpp"
 #include "kitti/CalibParser.hpp"
 #include "kitti/DataLoader.hpp"
+#include "loop_closure/SlamBackEnd.hpp"
+#include "mapping/MapExport.hpp"
 #include "odometry/Odometry.hpp"
 #include "pipeline/PipelineRunner.hpp"
 #include "pipeline/PipelineTypes.hpp"
@@ -37,6 +40,8 @@ struct CliArgs {
   std::filesystem::path output_trajectory;                      ///< Where to write poses.
   std::optional<std::filesystem::path> ground_truth_path;       ///< Optional GT poses file.
   std::optional<std::filesystem::path> calib_velo_to_cam_path;  ///< Optional calib file.
+  std::optional<std::filesystem::path> slam_output;  ///< Loop-closed trajectory, if wanted.
+  std::optional<std::filesystem::path> map_output;   ///< Loop-closed map (.ply), if wanted.
   std::size_t start_index{0};  ///< First scan index to process.
   std::size_t end_index{0};    ///< Last scan index, exclusive (0 = whole sequence).
 };
@@ -46,7 +51,9 @@ void printUsage(const char* program_name) {
   std::cerr << "Usage: " << program_name
             << " --config <dataset_config.json> --seq <id> --out <trajectory.txt>"
                " [--gt <ground_truth_poses.txt>] [--calib <calib_velo_to_cam.txt>]"
-               " [--start <index>] [--end <index>]\n";
+               " [--slam-out <trajectory.txt>] [--map-out <map.ply>]"
+               " [--start <index>] [--end <index>]\n"
+               "--slam-out and --map-out enable loop closure, run once after the last scan.\n";
 }
 
 /// @brief Parses argv into CliArgs; returns nullopt on any unknown flag or missing value.
@@ -81,6 +88,14 @@ std::optional<CliArgs> parseArgs(int argc, char** argv) {
       auto value = next_value();
       if (!value) return std::nullopt;
       args.calib_velo_to_cam_path = *value;
+    } else if (flag == "--slam-out") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.slam_output = *value;
+    } else if (flag == "--map-out") {
+      auto value = next_value();
+      if (!value) return std::nullopt;
+      args.map_output = *value;
     } else if (flag == "--start") {
       auto value = next_value();
       if (!value) return std::nullopt;
@@ -98,6 +113,30 @@ std::optional<CliArgs> parseArgs(int argc, char** argv) {
     return std::nullopt;
   }
   return args;
+}
+
+/// @brief Prints every trajectory metric against ground truth in the same frame.
+void printEvaluation(const std::string& label, const std::vector<Sophus::SE3d>& trajectory,
+                     const std::vector<Sophus::SE3d>& ground_truth) {
+  const auto error =
+      slam_stack::evaluation::evaluateRelativePoseError(trajectory, ground_truth);
+  const std::size_t compared = std::min(trajectory.size(), ground_truth.size());
+  std::cout << "\n--- " << label << ": evaluation over " << compared << " poses ---\n";
+  std::cout << "Mean relative translation error (m): " << error.mean_translation_error << "\n";
+  std::cout << "RMSE relative translation error (m): " << error.rmse_translation_error << "\n";
+  std::cout << "Mean relative rotation error (deg):   " << error.mean_rotation_error_deg << "\n";
+
+  const auto segments = slam_stack::evaluation::evaluateSegmentError(trajectory, ground_truth);
+  if (segments.segment_count > 0) {
+    std::cout << "KITTI translation drift (%):          " << segments.translation_percent << "\n";
+    std::cout << "KITTI rotation drift (deg/100m):      " << segments.rotation_deg_per_100m << "\n";
+  } else {
+    std::cout << "KITTI drift: n/a (drive shorter than 100 m)\n";
+  }
+  std::cout << "Absolute trajectory error, RMSE (m):  "
+            << slam_stack::evaluation::evaluateAbsoluteTrajectoryError(trajectory,
+                                                                       ground_truth)
+            << "\n";
 }
 
 }  // namespace
@@ -120,8 +159,8 @@ int main(int argc, char** argv) {
   slam_stack::data_loader::DataLoader loader(*dataset_paths);
   slam_stack::replay::ReplayClock clock(100000.0);  // as-fast-as-possible replay for evaluation
 
-  const slam_stack::pipeline::PipelineParams pipeline_params{64, args->start_index,
-                                                              args->end_index};
+  slam_stack::pipeline::PipelineParams pipeline_params{64, args->start_index, args->end_index};
+  pipeline_params.record_keyframes = true;
   // We disable the preprocessor's own downsampling here, since Odometry already runs
   // its own KISS-ICP double-downsampling with different, centroid-based semantics.
   const slam_stack::preprocessor::PreprocessorParams preprocessor_params{
@@ -145,9 +184,41 @@ int main(int argc, char** argv) {
   std::cout << "Processed scans: " << stats.processed_scans << "\n";
   std::cout << "Load failures:   " << stats.load_failures << "\n";
 
+  std::size_t keyframe_points = 0;
+  for (const auto& keyframe : runner.keyframes()) {
+    keyframe_points += keyframe.points.size();
+  }
+  std::cout << "Keyframes:       " << runner.keyframes().size() << " (" << keyframe_points
+            << " points)\n";
+
   const auto& trajectory = runner.trajectory();
   slam_stack::evaluation::writeKittiPoses(trajectory, args->output_trajectory);
   std::cout << "Wrote " << trajectory.size() << " poses to " << args->output_trajectory << "\n";
+
+  std::optional<slam_stack::loop_closure::SlamResult> slam;
+  if (args->slam_output || args->map_output) {
+    slam = slam_stack::loop_closure::closeLoops(trajectory, runner.keyframes());
+    if (!slam) {
+      std::cerr << "Loop closure failed; only the odometry trajectory was written.\n";
+      return EXIT_FAILURE;
+    }
+    std::cout << "Loops:           " << slam->loops_verified << " verified, " << slam->loops.size()
+              << " kept by the optimizer\n"
+              << "Loop detection:  " << slam->detection_seconds << " s\n"
+              << "Optimization:    " << slam->optimization_seconds << " s\n";
+    if (args->slam_output) {
+      slam_stack::evaluation::writeKittiPoses(slam->trajectory, *args->slam_output);
+      std::cout << "Wrote loop-closed trajectory to " << *args->slam_output << "\n";
+    }
+    if (args->map_output) {
+      if (!slam_stack::mapping::writeMapPly(runner.keyframes(), slam->keyframe_poses,
+                                            *args->map_output)) {
+        std::cerr << "Failed to write map to " << *args->map_output << "\n";
+        return EXIT_FAILURE;
+      }
+      std::cout << "Wrote loop-closed map to " << *args->map_output << "\n";
+    }
+  }
 
   if (!args->ground_truth_path || !args->calib_velo_to_cam_path) {
     return EXIT_SUCCESS;
@@ -168,13 +239,10 @@ int main(int argc, char** argv) {
     ground_truth_velo.push_back(pose_cam * (*tr_velo_to_cam));
   }
 
-  const auto error =
-      slam_stack::evaluation::evaluateRelativePoseError(trajectory, ground_truth_velo);
-  const std::size_t compared = std::min(trajectory.size(), ground_truth_velo.size());
-  std::cout << "\n--- Evaluation over " << compared << " poses ---\n";
-  std::cout << "Mean relative translation error (m): " << error.mean_translation_error << "\n";
-  std::cout << "RMSE relative translation error (m): " << error.rmse_translation_error << "\n";
-  std::cout << "Mean relative rotation error (deg):   " << error.mean_rotation_error_deg << "\n";
+  printEvaluation("Odometry", trajectory, ground_truth_velo);
+  if (slam) {
+    printEvaluation("Loop-closed", slam->trajectory, ground_truth_velo);
+  }
 
   return EXIT_SUCCESS;
 }

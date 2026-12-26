@@ -3,13 +3,12 @@
 #include <cmath>
 
 namespace slam_stack::odometry {
-AdaptiveThreshold::AdaptiveThreshold(float min_threshold) : min_threshold_{min_threshold} {}
+AdaptiveThreshold::AdaptiveThreshold(float min_threshold, float initial_sigma)
+    : min_threshold_{min_threshold},
+      sum_squared_deviations_{initial_sigma * initial_sigma},
+      count_{1} {}
 
 float AdaptiveThreshold::getThreshold() {
-  if (this->count_ == 0) {
-    return this->min_threshold_;
-  }
-
   return 3 * std::sqrt(this->sum_squared_deviations_ / count_);
 }
 

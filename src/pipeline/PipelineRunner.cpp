@@ -10,7 +10,7 @@ PipelineRunner::PipelineRunner(slam_stack::data_loader::DataLoader& loader,
       stop_{false},
       started_{false},
       producer_{loader, clock, q_, stop_, stats_mutex_, stats_, pipeline_params},
-      consumer_{q_, stats_mutex_, stats_, preprocessor_params, odometry_params} {}
+      consumer_{q_, stats_mutex_, stats_, pipeline_params, preprocessor_params, odometry_params} {}
 
 PipelineRunner::~PipelineRunner() {
   request_stop();
@@ -66,5 +66,9 @@ const std::vector<std::vector<data_types::PointXYZ_I>>& PipelineRunner::mapUpdat
 
 const std::vector<std::vector<data_types::PointXYZ_I>>& PipelineRunner::rawScans() const {
   return consumer_.rawScans();
+}
+
+const std::vector<mapping::Keyframe>& PipelineRunner::keyframes() const {
+  return consumer_.keyframes();
 }
 }  // namespace slam_stack::pipeline

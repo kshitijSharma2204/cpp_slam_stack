@@ -62,11 +62,17 @@ class PipelineRunner {
 
   /// @brief World-frame points each scan added to the map, only safe to call once
   /// join() has returned; mapUpdates()[i] pairs with trajectory()[i].
+  /// Empty unless PipelineParams::record_map_updates is set.
   const std::vector<std::vector<data_types::PointXYZ_I>>& mapUpdates() const;
 
-  /// @brief Each scan's raw sensor-local points, after filtering and deskewing but
-  /// before Odometry's own downsampling; only safe to call once join() has returned.
+  /// @brief Each scan's raw sensor-local points, after filtering (and deskewing, if on)
+  /// but before Odometry's own downsampling; only safe to call once join() has returned.
+  /// Empty unless PipelineParams::record_raw_scans is set.
   const std::vector<std::vector<data_types::PointXYZ_I>>& rawScans() const;
+
+  /// @brief Selected keyframes, only safe to read once join() has returned. Empty unless
+  /// PipelineParams::record_keyframes is set.
+  const std::vector<mapping::Keyframe>& keyframes() const;
 
   /// @brief Ensures the pipeline is stopped and resources are released.
   ~PipelineRunner();

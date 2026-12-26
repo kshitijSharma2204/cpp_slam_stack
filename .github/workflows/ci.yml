@@ -1,42 +1,59 @@
 name: CI
 
+# Pull requests can only reuse caches from their own branch or the base branch, so also
+# run on slam_stack to keep a compiler cache there for new pull requests to start from.
 on:
   pull_request:
+  push:
+    branches: [slam_stack]
 
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, ubsan, asan]
+    env:
+      BUILD_JOBS: 3
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
 
     steps:
-      - name: Checkout (with submodules)
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Install toolchain (clang, ninja)
+      # Open3D is left out: only the visualizer uses it, and CI does not build that.
+      - name: Fetch submodules
+        run: |
+          git submodule update --init --depth 1 \
+            thirdparty/googletest \
+            thirdparty/nlohmann_json \
+            thirdparty/eigen \
+            thirdparty/sophus \
+            thirdparty/robin-map
+
+      - name: Install toolchain (clang, ninja, ccache)
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang ninja-build
+          sudo apt-get install -y clang ninja-build ccache
 
-      # Open3D's classic Visualizer (used by visualize_odometry) needs system OpenGL/GLFW
-      # to link, via a plain find_package(OpenGL) unrelated to BUILD_GUI (already off in
-      # CMakeLists.txt for Filament, a separate concern). This runner image is headless
-      # and has none of these by default, unlike a real desktop.
-      - name: Install Open3D graphics dependencies
+      # Caches cannot be overwritten, so save under a new key each run and restore the latest.
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ matrix.preset }}-
+
+      - name: Build (${{ matrix.preset }})
         run: |
-          sudo apt-get install -y \
-            libgl1-mesa-dev \
-            libegl1-mesa-dev \
-            libglfw3-dev \
-            libglew-dev \
-            libx11-dev \
-            libxi-dev \
-            libxrandr-dev \
-            libxinerama-dev \
-            libxcursor-dev \
-            libxkbcommon-dev \
-            libwayland-dev \
-            libwayland-bin
+          ./scripts/build.sh ${{ matrix.preset }} \
+            -DBUILD_VISUALIZER=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          ccache --show-stats
 
-      - name: Build and test (debug, ubsan, asan)
-        run: ./scripts/ci.sh
+      - name: Test (${{ matrix.preset }})
+        run: ./scripts/test.sh ${{ matrix.preset }}
